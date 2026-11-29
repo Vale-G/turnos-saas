@@ -1,3 +1,4 @@
+import { requestBusinessPreference } from '@/lib/server/mercadopago-business-preference.mjs'
 import { hasProAccess } from '@/lib/server/plan-access'
 import { NextRequest, NextResponse } from 'next/server'
 import { createAdminClient, createUserServerClient } from '@/lib/server/supabase'
@@ -9,7 +10,7 @@ export async function POST(request: NextRequest) {
   const rate = rateLimitByIp(request, { limit: 5, windowMs: 60_000 }, 'local-payment')
   if (!rate.success) return NextResponse.json({ error: 'Demasiadas solicitudes' }, { status: 429 })
   const body = await request.json().catch(() => ({}))
-  if (!validUuid(body.turno_id)) return NextResponse.json({ error: 'Turno inválido' }, { status: 400 })
+  if (!validUuid(body?.turno_id)) return NextResponse.json({ error: 'Turno inválido' }, { status: 400 })
 
   const userClient = await createUserServerClient()
   const { data: { user } } = await userClient.auth.getUser()
@@ -30,19 +31,11 @@ export async function POST(request: NextRequest) {
 
   if (turno.saldo_mp != null || turno.pago_estado === 'cobrado') return NextResponse.json({ error: 'El saldo ya está registrado' }, { status: 409 })
   const origin = new URL(process.env.NEXT_PUBLIC_SITE_URL ?? request.nextUrl.origin).origin
-  const response = await fetch('https://api.mercadopago.com/checkout/preferences', {
-    method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` },
-    body: JSON.stringify({
-      items: [{ title: servicio.nombre, quantity: 1, unit_price: amount, currency_id: negocio.moneda }],
-      external_reference: `${turno.id}|local`, statement_descriptor: 'TURNLY LOCAL',
-      notification_url: `${origin}/api/webhooks/mercadopago?negocio=${negocio.id}`,
-    }),
+  const preference = await requestBusinessPreference(accessToken, {
+    items: [{ title: servicio.nombre, quantity: 1, unit_price: amount, currency_id: negocio.moneda }],
+    external_reference: `${turno.id}|local`, statement_descriptor: 'TURNLY LOCAL',
+    notification_url: `${origin}/api/webhooks/mercadopago?negocio=${negocio.id}`,
   })
-  if (!response.ok) return NextResponse.json({ error: 'No se pudo iniciar el cobro' }, { status: 502 })
-  const preference = await response.json()
-  if (typeof preference.init_point !== 'string') return NextResponse.json({ error: 'Respuesta de pago inválida' }, { status: 502 })
-  const paymentUrl = accessToken.startsWith('TEST-') && typeof preference.sandbox_init_point === 'string'
-    ? preference.sandbox_init_point
-    : preference.init_point
-  return NextResponse.json({ url: paymentUrl })
+  if (!preference) return NextResponse.json({ error: 'No se pudo iniciar el cobro. Probá nuevamente en unos minutos' }, { status: 502 })
+  return NextResponse.json({ url: preference.url })
 }

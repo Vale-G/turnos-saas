@@ -1,3 +1,4 @@
+import { requestBusinessPreference } from '@/lib/server/mercadopago-business-preference.mjs'
 import { NextRequest, NextResponse } from 'next/server'
 import { rateLimitByIp } from '@/lib/rate-limit'
 import { createAdminClient } from '@/lib/server/supabase'
@@ -17,8 +18,8 @@ export async function POST(request: NextRequest) {
   } catch {
     return NextResponse.json({ error: 'Solicitud inválida' }, { status: 400 })
   }
-  const turnoId = body.turno_id
-  const manageToken = body.manage_token
+  const turnoId = body?.turno_id
+  const manageToken = body?.manage_token
   if (!validUuid(turnoId) || typeof manageToken !== 'string' || !/^[0-9a-f]{64}$/.test(manageToken)) {
     return NextResponse.json({ error: 'Reserva inválida' }, { status: 400 })
   }
@@ -65,38 +66,26 @@ export async function POST(request: NextRequest) {
   // El origen de la solicitud es el mismo dominio estable donde vive la cookie OAuth.
   // Evita que un Preview genere retornos o webhooks hacia producción por una variable heredada.
   const origin = request.nextUrl.origin
-  const preferenceResponse = await fetch('https://api.mercadopago.com/checkout/preferences', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` },
-    body: JSON.stringify({
-      items: [{
-        title: `Seña — ${servicio.nombre}`,
-        description: `Seña para turno en ${negocio.nombre}`,
-        quantity: 1,
-        unit_price: monto,
-        currency_id: negocio.moneda,
-      }],
-      payer: { email: turno.cliente_email },
-      external_reference: `${turnoId}|sena`,
-      back_urls: {
-        success: `${origin}/pago/retorno?turno=${turnoId}`,
-        failure: `${origin}/pago/retorno?turno=${turnoId}`,
-        pending: `${origin}/pago/retorno?turno=${turnoId}`,
-      },
-      auto_return: 'approved',
-      notification_url: `${origin}/api/webhooks/mercadopago?negocio=${negocio.id}`,
-      statement_descriptor: 'TURNLY SENA',
-    }),
+  const preference = await requestBusinessPreference(accessToken, {
+    items: [{
+      title: `Seña — ${servicio.nombre}`,
+      description: `Seña para turno en ${negocio.nombre}`,
+      quantity: 1,
+      unit_price: monto,
+      currency_id: negocio.moneda,
+    }],
+    payer: { email: turno.cliente_email },
+    external_reference: `${turnoId}|sena`,
+    back_urls: {
+      success: `${origin}/pago/retorno?turno=${turnoId}`,
+      failure: `${origin}/pago/retorno?turno=${turnoId}`,
+      pending: `${origin}/pago/retorno?turno=${turnoId}`,
+    },
+    auto_return: 'approved',
+    notification_url: `${origin}/api/webhooks/mercadopago?negocio=${negocio.id}`,
+    statement_descriptor: 'TURNLY SENA',
   })
-  if (!preferenceResponse.ok) {
-    console.error('[Turnly] Mercado Pago rechazó la preferencia de seña', preferenceResponse.status)
-    return NextResponse.json({ error: 'No se pudo iniciar el pago' }, { status: 502 })
-  }
-  const preference = await preferenceResponse.json()
-  if (typeof preference.id !== 'string' || typeof preference.init_point !== 'string') {
-    return NextResponse.json({ error: 'Respuesta de pago inválida' }, { status: 502 })
-  }
-
+  if (!preference?.id) return NextResponse.json({ error: 'No se pudo iniciar el pago. Probá nuevamente en unos minutos' }, { status: 502 })
   const { error: updateError } = await admin.from('turno').update({
     mp_preference_id: preference.id,
     requiere_sena: true,
@@ -104,8 +93,5 @@ export async function POST(request: NextRequest) {
   }).eq('id', turnoId)
   if (updateError) return NextResponse.json({ error: 'No se pudo registrar la preferencia' }, { status: 500 })
 
-  const paymentUrl = accessToken.startsWith('TEST-') && typeof preference.sandbox_init_point === 'string'
-    ? preference.sandbox_init_point
-    : preference.init_point
-  return NextResponse.json({ url: paymentUrl }, { headers: { 'Cache-Control': 'no-store' } })
+  return NextResponse.json({ url: preference.url }, { headers: { 'Cache-Control': 'no-store' } })
 }

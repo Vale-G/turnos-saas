@@ -50,6 +50,7 @@ function normalizeDateISO(input: string) {
 function AgendaTurnos() {
   const [turnos, setTurnos] = useState<TurnoItem[]>([])
   const [negocioId, setNegocioId] = useState<string | null>(null)
+  const [puedeGestionarCaja, setPuedeGestionarCaja] = useState(false)
   const colorPrincipal = 'var(--product-accent)'
   const [fechaFiltro, setFechaFiltro] = useState(normalizeDateISO(getTodayISO()))
   const [vista, setVista] = useState<Vista>(useSearchParams().get('vista') === 'semana' ? 'semana' : 'dia')
@@ -86,6 +87,7 @@ function AgendaTurnos() {
       const { data: adm } = await supabase.from('adminrol').select('negocio_id,role').eq('user_id', user.id).maybeSingle()
       if (adm?.negocio_id) {
         nId = adm.negocio_id
+        setPuedeGestionarCaja(['owner', 'admin', 'superadmin'].includes(adm.role))
       } else {
         const { data: n } = await supabase
           .from('negocio')
@@ -96,6 +98,7 @@ function AgendaTurnos() {
           .single()
         if (n) {
           nId = n.id
+          setPuedeGestionarCaja(true)
         }
       }
 
@@ -253,7 +256,7 @@ function AgendaTurnos() {
             </p>
             <p className={'text-[9px] font-black ' + (t.pago_estado === 'cobrado' ? 'text-product-accent' : 'text-product-warning')}>
               {t.pago_estado === 'cobrado' ? 'Cobrado · ' + (t.pago_tipo ?? '') : 'Sin cobrar'}
-              {t.servicio?.precio ? ' $' + t.servicio.precio : ''}
+              {(t.precio_acordado ?? t.servicio?.precio) != null ? ' $' + (t.precio_acordado ?? t.servicio?.precio) : ''}
             </p>
           </div>
         </div>
@@ -266,9 +269,10 @@ function AgendaTurnos() {
           </button>
           <button
             onClick={() => setTurnoEditando(turnoEditando === t.id ? null : t.id)}
+            aria-expanded={turnoEditando === t.id}
             className="px-2 py-1.5 rounded-lg text-[9px] font-black uppercase bg-product-subtle hover:bg-product-subtle border border-product-line transition-all"
           >
-            Cobro
+            Atención
           </button>
         </div>
       </div>
@@ -298,7 +302,7 @@ function AgendaTurnos() {
               ))}
             </div>
           </div>
-          <div>
+          {puedeGestionarCaja && <div>
             <p className="text-[9px] font-black uppercase text-product-muted tracking-widest mb-2">Registrar cobro</p>
             <div className="flex gap-2 flex-wrap">
               {TIPOS_PAGO.map((tipo) => (
@@ -324,15 +328,15 @@ function AgendaTurnos() {
                 </button>
               )}
             </div>
-          </div>
-          <div className="flex justify-end">
+          </div>}
+          {puedeGestionarCaja && <div className="flex justify-end">
             <button
               onClick={() => eliminarTurno(t.id)}
               className="text-[9px] font-black uppercase text-red-500/40 hover:text-product-danger hover:bg-red-500/10 px-2.5 py-1.5 rounded-lg transition-all"
             >
               Eliminar
             </button>
-          </div>
+          </div>}
         </div>
       )}
     </div>

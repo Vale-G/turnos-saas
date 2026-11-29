@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - "codex/**"
+      - "turnly-preparacion-local"
   workflow_dispatch:
 
 permissions:
@@ -101,9 +102,18 @@ jobs:
         run: npm ci
 
       - name: Compilar aplicación
-        run: npm run typecheck && npm run build
+        run: |
+          npm run typecheck
+          npm run build
+          grep -rF -- "$NEXT_PUBLIC_SUPABASE_ANON_KEY" .next/static > /dev/null
+          result=0
+          grep -rF -- "$SUPABASE_SERVICE_ROLE_KEY" .next/static > /dev/null || result=$?
+          if [ "$result" -ne 1 ]; then
+            echo 'El bundle público contiene la clave sintética de servicio o no pudo inspeccionarse.'
+            exit 1
+          fi
         env:
-          SUPABASE_SERVICE_ROLE_KEY: ci-placeholder-not-a-real-key
+          SUPABASE_SERVICE_ROLE_KEY: turnly-ci-synthetic-service-key-canary
           NEXT_PUBLIC_SITE_URL: http://localhost:3000
 
       - name: Probar por HTTP reservas, suscripciones y recuperación sobre el build aislado

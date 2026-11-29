@@ -1,10 +1,11 @@
 import type { NextConfig } from "next";
 import { assertPreviewIsolation } from "./lib/preview-isolation";
 
-assertPreviewIsolation(process.env);
+const previewOrigin = assertPreviewIsolation(process.env);
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  ...(previewOrigin && { env: { NEXT_PUBLIC_SITE_URL: previewOrigin } }),
   async redirects() {
     return [
       { source: '/agenda', destination: '/turnos?vista=semana', permanent: false },

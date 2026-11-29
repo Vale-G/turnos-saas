@@ -3,10 +3,11 @@ import { cookies } from 'next/headers'
 import { NextRequest, NextResponse } from 'next/server'
 
 export async function GET(request: NextRequest) {
-  const { searchParams, origin } = new URL(request.url)
+  const { searchParams } = request.nextUrl
   const code = searchParams.get('code')
+  const flowId = searchParams.get('sb_flow_id')
   const requested = searchParams.get('next') ?? ''
-  const next = requested === '/onboarding' || requested === '/recuperar/restablecer' || /^\/reservar\/[a-z0-9-]+$/i.test(requested)
+  const next = requested === '/onboarding' || requested === '/recuperar/restablecer' || requested === '/accesos-equipo' || /^\/reservar\/[a-z0-9-]+$/i.test(requested)
     ? requested : '/dashboard'
 
   if (code) {
@@ -18,20 +19,17 @@ export async function GET(request: NextRequest) {
         cookies: {
           getAll: () => cookieStore.getAll(),
           setAll: (toSet: { name: string; value: string; options: CookieOptions }[]) => {
-            try {
-              toSet.forEach(({ name, value, options }: { name: string; value: string; options: CookieOptions }) =>
-                cookieStore.set(name, value, options)
-              )
-            } catch {
-              /* Server Component — ignorar */
-            }
+            toSet.forEach(({ name, value, options }) => cookieStore.set(name, value, options))
           },
         },
       }
     )
-    const { error } = await supabase.auth.exchangeCodeForSession(code)
-    if (!error) return NextResponse.redirect(`${origin}${next}`)
+    const result = await supabase.auth.exchangeCodeForSession(code, flowId === null ? undefined : { flowId })
+      .catch(() => null)
+    if (result?.data.session && !result.error) {
+      return new NextResponse(null, { status: 307, headers: { Location: next } })
+    }
   }
 
-  return NextResponse.redirect(`${origin}/login?error=oauth`)
+  return new NextResponse(null, { status: 307, headers: { Location: '/login?error=oauth' } })
 }

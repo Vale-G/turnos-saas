@@ -21,7 +21,7 @@ async function database(seedLegacy) {
     create role service_role nologin bypassrls;
     create schema auth;
     create schema extensions;
-    create table auth.users (id uuid primary key, email text);
+    create table auth.users (id uuid primary key, email text, email_confirmed_at timestamptz);
     create or replace function auth.uid() returns uuid language sql stable as $$
       select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid
     $$;
@@ -94,18 +94,56 @@ function tomorrow() {
   return date.toISOString().slice(0, 10)
 }
 
-test('historial privado filtra por identidad de sesión y no concede lectura general', async t => {
-  const db=await database(); t.after(()=>db.close()); const ids=await seed(db)
-  const booking=await book(db,ids,'10:00')
-  await db.query('update public.turno set cliente_id=$1 where id=$2',[ids.owner,booking.rows[0].turno_id])
-  await db.exec(`set role authenticated; set request.jwt.claim.sub='${ids.owner}'`)
-  const own=await db.query('select * from public.turnly_customer_history()')
-  assert.equal(own.rows.length,1)
-  assert.equal('cliente_email' in own.rows[0],false)
-  await db.exec("set request.jwt.claim.sub='10000000-0000-4000-8000-000000000002'")
-  assert.equal((await db.query('select * from public.turnly_customer_history()')).rows.length,0)
-  await db.exec('reset role; set role anon')
-  await assert.rejects(()=>db.query('select * from public.turnly_customer_history()'),/permission denied/i)
+test('el historial se sirve solo al backend y devuelve la reserva del cliente correcto', async t => {
+  const db = await database()
+  t.after(() => db.close())
+  const ids = await seed(db)
+  const booking = await book(db, ids, '10:00')
+  const id = booking.rows[0].turno_id
+  await db.query('update public.turno set cliente_id=$1 where id=$2', [ids.owner, id])
+  await db.exec(`
+    create schema graphql;
+    create schema graphql_public;
+    create function graphql.resolve(query text, variables jsonb, "operationName" text, extensions jsonb)
+      returns jsonb language sql as $$ select jsonb_build_object('role', current_user::text, 'query', query) $$;
+    create function graphql_public.graphql("operationName" text, query text, variables jsonb, extensions jsonb)
+      returns jsonb language sql security invoker as $$
+        select graphql.resolve(query := query, variables := coalesce(variables, '{}'),
+          "operationName" := "operationName", extensions := extensions);
+      $$;
+    grant usage on schema graphql, graphql_public to anon, authenticated, service_role;
+    revoke all on function graphql_public.graphql(text,text,jsonb,jsonb) from public;
+    grant execute on function graphql_public.graphql(text,text,jsonb,jsonb) to service_role, anon, authenticated;
+    create table public.perfiles (id integer, nombre text);
+    grant select (nombre) on public.perfiles to authenticated;
+    grant select on public.perfiles to anon;
+    grant select on public.perfiles to service_role;
+    grant select, update on public.mercadopago_connection to service_role;
+    grant update(access_token_encrypted) on public.mercadopago_connection to authenticated;
+  `)
+  await db.exec(await readFile(new URL('../supabase/migrations/20261124000100_qa_security_gates.sql', import.meta.url), 'utf8'))
+  for (const role of ['anon', 'authenticated']) {
+    await db.exec(`set role ${role}`)
+    await assert.rejects(() => db.query('select * from public.turnly_customer_history()'), /permission denied/i)
+    await assert.rejects(() => db.query('select * from public.turnly_server_customer_history($1)', [ids.owner]), /permission denied/i)
+    await assert.rejects(() => db.query('select graphql_public.graphql(null,null,null,null)'), /permission denied/i)
+    await assert.rejects(() => db.query('select graphql.resolve(null,null,null,null)'), /permission denied/i)
+    await assert.rejects(() => db.query('select nombre from public.perfiles'), /permission denied/i)
+    await assert.rejects(() => db.query("update public.mercadopago_connection set access_token_encrypted='fixture'"), /permission denied/i)
+    await db.exec('reset role')
+  }
+  await db.exec('set role service_role')
+  const graphql = await db.query("select graphql_public.graphql(null, '{ __typename }', null, null) as result")
+  assert.deepEqual(graphql.rows[0].result, { role: 'service_role', query: '{ __typename }' })
+  const own = await db.query('select * from public.turnly_server_customer_history($1, $2)', [ids.owner, id])
+  assert.equal(own.rows.length, 1)
+  assert.equal(own.rows[0].id, id)
+  assert.deepEqual(Object.keys(own.rows[0]).sort(), ['estado', 'fecha', 'hora', 'id', 'negocio_nombre', 'servicio_nombre'])
+  assert.equal((await db.query('select * from public.turnly_server_customer_history($1, $2)', [
+    '10000000-0000-4000-8000-000000000002', id,
+  ])).rows.length, 0)
+  await db.query('select nombre from public.perfiles')
+  await db.query('select access_token_encrypted from public.mercadopago_connection')
 })
 
 test('banner y bienvenida respetan RLS y validan contenido', async t => {
@@ -217,7 +255,7 @@ test('anon no puede leer tablas y RLS separa negocios autenticados', async (t) =
   await db.exec('reset role')
 })
 
-test('staff opera la agenda pero no modifica configuración ni elimina turnos', async (t) => {
+test('la agenda permite atención al staff y reserva los cobros al comercio autorizado', async (t) => {
   const db = await database()
   t.after(() => db.close())
   const ids = await seed(db)
@@ -228,11 +266,19 @@ test('staff opera la agenda pero no modifica configuración ni elimina turnos', 
       values ('${staffUser}', 'staff', '${ids.negocio}');
   `)
   const created = await book(db, ids, '16:00')
+  const turnoId = created.rows[0].turno_id
+  await db.exec(await readFile(new URL('../supabase/migrations/20261129052459_booking_cash_permissions.sql', import.meta.url), 'utf8'))
 
   await db.exec(`set role authenticated; set request.jwt.claim.sub = '${staffUser}'`)
   const visible = await db.query('select id from public.turno where id=$1', [created.rows[0].turno_id])
   assert.equal(visible.rows.length, 1)
   await db.query("update public.turno set estado='confirmado' where id=$1", [created.rows[0].turno_id])
+  const charge = () => db.query("update public.turno set pago_tipo='efectivo',pago_estado='cobrado' where id=$1 returning id", [turnoId])
+  await assert.rejects(charge, { code: '42501' })
+  await assert.rejects(() => db.query(`
+    insert into public.turno (negocio_id, staff_id, servicio_id, fecha, hora, estado, pago_estado)
+    values ($1,$2,$3,$4,'18:00','confirmado','cobrado')
+  `, [ids.negocio, ids.staff, ids.servicio, tomorrow()]), { code: '42501' })
   const serviceUpdate = await db.query("update public.servicio set precio=1 where id=$1 returning id", [ids.servicio])
   assert.equal(serviceUpdate.rows.length, 0)
   const deleted = await db.query('delete from public.turno where id=$1 returning id', [created.rows[0].turno_id])
@@ -243,6 +289,95 @@ test('staff opera la agenda pero no modifica configuración ni elimina turnos', 
   assert.equal(stored.rows[0].estado, 'confirmado')
   const service = await db.query('select precio from public.servicio where id=$1', [ids.servicio])
   assert.equal(Number(service.rows[0].precio), 1000)
+  await db.exec("set role authenticated; set request.jwt.claim.sub = '10000000-0000-4000-8000-000000000002'")
+  assert.equal((await charge()).rows.length, 0)
+  await db.exec(`set request.jwt.claim.sub = '${ids.owner}'`)
+  assert.equal((await charge()).rows.length, 1)
+  const providerState = () => db.query("update public.turno set pago_estado='approved' where id=$1 returning id", [turnoId])
+  await assert.rejects(providerState, { code: '42501' })
+  await db.exec('reset role; set role service_role')
+  assert.equal((await providerState()).rows.length, 1)
+})
+
+test('la agenda limita cada empleado a su profesional y comercio asignados', async t => {
+  const db = await database()
+  t.after(() => db.close())
+  const ids = await seed(db)
+  const employee = '10000000-0000-4000-8000-000000000003'
+  const teammate = '10000000-0000-4000-8000-000000000004'
+  const otherOwner = '10000000-0000-4000-8000-000000000002'
+  await db.query("insert into auth.users values ($1,'equipo@example.test',now()),($2,'colega@example.test',null)", [employee, teammate])
+  const colleague = (await db.query("insert into public.staff(negocio_id,nombre) values ($1,'Colega') returning id", [ids.negocio])).rows[0].id
+  const outside = (await db.query("insert into public.staff(negocio_id,nombre) values ($1,'Otro local') returning id", [ids.otherNegocio])).rows[0].id
+  const outsideService = (await db.query("insert into public.servicio(negocio_id,nombre,duracion,precio) values ($1,'Otro servicio',60,1000) returning id", [ids.otherNegocio])).rows[0].id
+  const { turno_id: ownBooking, manage_token: manageToken } = (await book(db, ids, '10:00')).rows[0]
+  const otherBooking = (await book(db, { ...ids, staff: colleague }, '10:00')).rows[0].turno_id
+  const outsideBooking = (await book(db, { negocio: ids.otherNegocio, staff: outside, servicio: outsideService }, '10:00')).rows[0].turno_id
+  await db.exec(await readFile(new URL('../supabase/migrations/20261129052459_booking_cash_permissions.sql', import.meta.url), 'utf8'))
+  await db.exec(await readFile(new URL('../supabase/migrations/20261129054721_staff_assignments.sql', import.meta.url), 'utf8'))
+
+  const useIdentity = async id => {
+    await db.exec('reset role; set role authenticated')
+    await db.query("select set_config('request.jwt.claim.sub',$1,false)", [id])
+  }
+  const assign = (business, professional, email) =>
+    db.query('select public.turnly_set_staff_assignment($1,$2,$3)', [business, professional, email])
+  const accept = professional => db.query('select public.turnly_accept_staff_assignment($1)', [professional])
+  const visible = async () => (await db.query('select id from public.turno order by id')).rows.map(row => row.id)
+  await useIdentity(ids.owner)
+  await assert.rejects(() => assign(ids.negocio, outside, 'equipo@example.test'), { code: '42501' })
+  await assign(ids.negocio, colleague, 'colega@example.test')
+  await assign(ids.negocio, ids.staff, ' EQUIPO@example.test ')
+  assert.equal((await visible()).length, 2)
+  await assert.rejects(() => db.query("insert into public.bloqueo(negocio_id,staff_id,fecha,hora_inicio,hora_fin) values ($1,$2,$3,'12:00','13:00')",
+    [ids.negocio, outside, tomorrow()]), { code: '23503' })
+
+  await useIdentity(otherOwner)
+  await assert.rejects(() => assign(ids.negocio, ids.staff, null), { code: '42501' })
+  await assign(ids.otherNegocio, outside, 'equipo@example.test')
+  await assert.rejects(() => accept(ids.staff), { code: '42501' })
+  assert.equal((await db.query('select * from public.turnly_list_staff_assignments($1)', [ids.negocio])).rows.length, 0)
+  await useIdentity(teammate)
+  await assert.rejects(() => accept(colleague), { code: '42501' })
+  await useIdentity(employee)
+  assert.deepEqual(await visible(), [])
+  assert.equal((await db.query('select * from public.turnly_pending_staff_assignments()')).rows.length, 2)
+  await accept(ids.staff)
+  await assert.rejects(() => accept(outside), { code: '22023' })
+  await assert.rejects(() => accept(ids.staff), { code: '42501' })
+  assert.deepEqual(await visible(), [ownBooking])
+  assert.equal((await db.query("update public.turno set estado='cancelado' where id=$1 returning id", [outsideBooking])).rows.length, 0)
+  assert.equal((await db.query("update public.turno set estado='confirmado' where id=$1 returning id", [ownBooking])).rows.length, 1)
+  await assert.rejects(() => db.query("update public.turno set pago_estado='cobrado' where id=$1", [ownBooking]), { code: '42501' })
+  assert.equal((await db.query("update public.turno set estado='cancelado' where id=$1 returning id", [otherBooking])).rows.length, 0)
+  await assert.rejects(() => db.query("update public.turno set staff_id=$1, hora='11:00' where id=$2", [colleague, ownBooking]), { code: '42501' })
+  assert.equal((await db.query("update public.turno set hora='11:00' where id=$1 returning id", [ownBooking])).rows.length, 1)
+  await assert.rejects(() => assign(ids.negocio, colleague, 'equipo@example.test'), { code: '42501' })
+  await assert.rejects(() => db.query('select * from turnly_private.staff_assignment'), { code: '42501' })
+  await assert.rejects(() => db.query("insert into public.bloqueo(negocio_id,staff_id,fecha,hora_inicio,hora_fin) values ($1,$2,$3,'12:00','13:00')",
+    [ids.negocio, colleague, tomorrow()]), { code: '42501' })
+  await db.query("insert into public.bloqueo(negocio_id,staff_id,fecha,hora_inicio,hora_fin) values ($1,$2,$3,'12:00','13:00')",
+    [ids.negocio, ids.staff, tomorrow()])
+  await useIdentity(ids.owner)
+  await assign(ids.negocio, ids.staff, null)
+  await useIdentity(employee)
+  assert.deepEqual(await visible(), [])
+  await db.exec('reset role')
+  await db.query('update auth.users set email_confirmed_at=now() where id=$1', [teammate])
+  await useIdentity(teammate)
+  await accept(colleague)
+  assert.deepEqual(await visible(), [otherBooking])
+
+  await db.exec('reset role; set role service_role')
+  const move = (token, time, staff) => db.query(
+    'select public.turnly_reschedule_public_booking($1,$2,$3,$4,$5) as changed',
+    [ownBooking, token, tomorrow(), time, staff],
+  )
+  assert.equal((await move('f'.repeat(64), '14:00', ids.staff)).rows[0].changed, false)
+  await assert.rejects(() => move(manageToken, '10:00', colleague), { code: '23P01' })
+  assert.equal((await move(manageToken, '14:00', ids.staff)).rows[0].changed, true)
+  assert.equal((await db.query('select public.turnly_cancel_public_booking($1,$2) as changed',
+    [ownBooking, manageToken])).rows[0].changed, true)
 })
 
 test('la entrega de correo se reclama una vez y permite reintentar un fallo', async (t) => {

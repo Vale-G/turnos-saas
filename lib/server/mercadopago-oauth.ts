@@ -140,6 +140,8 @@ export async function storeBusinessToken(admin: SupabaseClient, negocioId: strin
 }
 
 export async function getBusinessAccessToken(admin: SupabaseClient, negocioId: string) {
+  if (process.env.VERCEL_ENV === 'preview') return null
+
   const { data } = await admin.from('mercadopago_connection').select(
     'negocio_id,access_token_encrypted,refresh_token_encrypted,token_expires_at',
   ).eq('negocio_id', negocioId).maybeSingle<BusinessCredentialRow>()

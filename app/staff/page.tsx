@@ -3,9 +3,11 @@ import { useEffect, useState, useCallback } from 'react'
 import { supabase } from '@/lib/supabase'
 import { toast } from 'sonner'
 import { useRouter } from 'next/navigation'
+import Link from 'next/link'
 import { getNegocioDelUsuario } from '@/lib/getnegocio'
 
 type StaffItem = { id: string; nombre: string; activo: boolean }
+type StaffAccess = { staff_id: string; email: string | null; pending_email: string | null }
 
 
 export default function GestionStaff() {
@@ -16,6 +18,9 @@ export default function GestionStaff() {
   const [nombre, setNombre] = useState('')
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const [assignments, setAssignments] = useState<Record<string, StaffAccess>>({})
+  const [assignmentReady, setAssignmentReady] = useState(false)
+  const [savingAssignment, setSavingAssignment] = useState<string | null>(null)
   const router = useRouter()
 
   const cargarStaff = useCallback(async (nId: string) => {
@@ -24,22 +29,59 @@ export default function GestionStaff() {
     setStaff(data || [])
   }, [])
 
+  const cargarAsignaciones = useCallback(async (business: string) => {
+    const { data, error } = await supabase.rpc('turnly_list_staff_assignments', { business })
+    setAssignmentReady(!error)
+    if (error) {
+      setError('No pudimos cargar los accesos del equipo.')
+      return
+    }
+    setAssignments(Object.fromEntries((data ?? []).map((access: StaffAccess) => [access.staff_id, access])))
+  }, [])
+
   useEffect(() => {
     async function init() {
       const { data: { user } } = await supabase.auth.getUser()
       if (!user) { router.push('/login'); return }
 
-      const { negocio: neg } = await getNegocioDelUsuario(user.id)
+      const { negocio: neg, role } = await getNegocioDelUsuario(user.id)
       if (!neg) { router.push('/onboarding'); return }
+      if (neg.owner_id !== user.id && !['owner', 'admin', 'superadmin'].includes(role ?? '')) {
+        router.replace('/turnos')
+        return
+      }
 
       setNegocioId(neg.id)
       const { data } = await supabase.rpc('turnly_commercial_summary', { business: neg.id })
       setLimite(data?.limits?.staff ?? null)
       await cargarStaff(neg.id)
+      await cargarAsignaciones(neg.id)
       setLoading(false)
     }
     init()
-  }, [router, cargarStaff])
+  }, [router, cargarStaff, cargarAsignaciones])
+
+  async function guardarAsignacion(professional: string, account_email: string | null) {
+    if (!negocioId || savingAssignment) return
+    setError(null)
+    setSavingAssignment(professional)
+    try {
+      const { error } = await supabase.rpc('turnly_set_staff_assignment', {
+        business: negocioId, professional, account_email,
+      })
+      if (error) {
+        setError(error.code === '22023'
+          ? 'Ingresá un correo válido para la invitación.'
+          : 'No pudimos cambiar el acceso. Intentá nuevamente.')
+        return
+      }
+      await cargarAsignaciones(negocioId)
+    } catch {
+      setError('No pudimos cambiar el acceso. Intentá nuevamente.')
+    } finally {
+      setSavingAssignment(null)
+    }
+  }
 
   const agregarBarbero = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -120,13 +162,13 @@ export default function GestionStaff() {
         )}
 
         {error && (
-          <p className="text-product-danger text-sm bg-red-500/10 border border-red-500/20 rounded-xl px-4 py-3 mb-6">{error}</p>
+          <p role="alert" className="text-product-danger text-sm bg-red-500/10 border border-red-500/20 rounded-xl px-4 py-3 mb-6">{error}</p>
         )}
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {staff.map(persona => (
             <div key={persona.id}
-              className="bg-product-subtle border border-product-line p-6 rounded-[2rem] flex justify-between items-center group hover:bg-product-subtle hover:border-product-line transition-all">
+              className="bg-product-subtle border border-product-line p-5 rounded-[2rem] grid grid-cols-[minmax(0,1fr)_auto] items-start gap-4">
               <div>
                 <h3 className={'font-black uppercase italic text-xl tracking-tight ' + (!persona.activo && 'text-product-muted line-through')}>
                   {persona.nombre}
@@ -140,13 +182,40 @@ export default function GestionStaff() {
                   className="p-2 bg-product-subtle hover:bg-product-subtle rounded-xl text-[10px] font-black uppercase transition-colors">
                   {persona.activo ? 'Pausar' : 'Activar'}
                 </button>
-                <button onClick={() => borrarStaff(persona.id)}
+                <button onClick={() => borrarStaff(persona.id)} aria-label={`Eliminar a ${persona.nombre}`}
                   className="p-2 hover:text-product-danger text-product-muted transition-colors">
                   <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                     <path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/>
                   </svg>
                 </button>
               </div>
+              {assignmentReady && <div className="col-span-full space-y-2 border-t border-product-line pt-3">
+                <p className="break-all text-sm text-product-muted">
+                  {assignments[persona.id]?.email ? `Acceso de agenda: ${assignments[persona.id].email}` : 'Agenda sin acceso asignado'}
+                </p>
+                {assignments[persona.id]?.pending_email && <p className="break-all text-sm">
+                  Invitación pendiente para {assignments[persona.id].pending_email}. Compartile el enlace a{' '}
+                  <Link href="/accesos-equipo" className="underline">Accesos de equipo</Link>.
+                </p>}
+                <form className="flex flex-wrap items-end gap-2" onSubmit={async event => {
+                  event.preventDefault()
+                  const form = event.currentTarget
+                  const email = String(new FormData(form).get('email') ?? '').trim()
+                  if (email) await guardarAsignacion(persona.id, email)
+                }}>
+                  <label className="min-w-0 flex-1 text-sm">
+                    Correo del empleado
+                    <input name="email" type="email" required maxLength={254}
+                      className="mt-1 block w-full rounded-lg border border-product-line bg-product-bg px-3 py-2" />
+                  </label>
+                  <button type="submit" disabled={savingAssignment !== null} className="rounded-lg border border-product-line px-3 py-2">
+                    {savingAssignment === persona.id ? 'Guardando…' : 'Preparar invitación'}
+                  </button>
+                </form>
+                {assignments[persona.id] && <button type="button" disabled={savingAssignment !== null}
+                  onClick={() => void guardarAsignacion(persona.id, null)}
+                  className="text-sm text-product-danger underline">Quitar acceso</button>}
+              </div>}
             </div>
           ))}
         </div>

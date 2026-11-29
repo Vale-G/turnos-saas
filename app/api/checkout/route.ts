@@ -25,7 +25,10 @@ export async function POST(req: NextRequest) {
       )
     }
 
-    const body = await req.json()
+    const body = await req.json().catch(() => null)
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return NextResponse.json({ error: 'Solicitud inválida' }, { status: 400 })
+    }
     const { turnoId, servicioId, negocioSlug, precio: precioCliente } = body
 
     if (!turnoId || !servicioId || !negocioSlug) {

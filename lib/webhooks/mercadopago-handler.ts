@@ -9,6 +9,16 @@ export type MercadoPagoPayment = {
   currency_id?: string
 }
 
+export function bookingPaymentReference(reference: unknown, scoped: boolean) {
+  if (typeof reference !== 'string') return null
+  const [turnoId, suffix, extra] = reference.split('|')
+  if (extra !== undefined) return null
+  if (!scoped && suffix === undefined) return { turnoId, kind: 'full' as const }
+  if (scoped && suffix === 'sena') return { turnoId, kind: 'sena' as const }
+  if (scoped && suffix === 'local') return { turnoId, kind: 'full' as const }
+  return null
+}
+
 export function verificarFirmaMercadoPago(headers: Headers, dataId: string, now = Date.now()): boolean {
   const signature = headers.get('x-signature')
   const requestId = headers.get('x-request-id')

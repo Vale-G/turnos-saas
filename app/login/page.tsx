@@ -5,6 +5,10 @@ import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import Link from 'next/link'
 
+function opensTeamAccess() {
+  return new URLSearchParams(window.location.search).get('next') === '/accesos-equipo'
+}
+
 export default function Login() {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -13,7 +17,7 @@ export default function Login() {
 
   const handleGoogleLogin = async () => {
     setLoading(true)
-    const redirectTo = `${window.location.origin}/auth/callback?next=/dashboard`
+    const redirectTo = `${window.location.origin}/auth/callback?next=${opensTeamAccess() ? '/accesos-equipo' : '/dashboard'}`
     try {
       const { error } = await supabase.auth.signInWithOAuth({ provider: 'google', options: { redirectTo } })
       if (!error) return
@@ -37,6 +41,10 @@ export default function Login() {
       const { data, error } = await supabase.auth.signInWithPassword({ email: address, password })
       if (error || !data.user) {
         toast.error('No se pudo iniciar sesión. Revisá tus datos.')
+        return
+      }
+      if (opensTeamAccess()) {
+        router.replace('/accesos-equipo')
         return
       }
 
@@ -102,6 +110,7 @@ export default function Login() {
             Crear una gratis
           </a>
         </p>
+        <Link href="/accesos-equipo/registro" className="inline-block text-sm underline">Crear cuenta de empleado</Link>
       </form>
     </div>
   )

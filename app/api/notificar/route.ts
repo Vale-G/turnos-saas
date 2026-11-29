@@ -11,8 +11,8 @@ export async function POST(request: NextRequest) {
   const rate = rateLimitByIp(request, { limit: 4, windowMs: 60_000 }, 'notifications')
   if (!rate.success) return NextResponse.json({ error: 'Demasiadas solicitudes' }, { status: 429 })
   const body = await request.json().catch(() => ({}))
-  const turnoId = body.turnoId
-  const token = body.manageToken
+  const turnoId = body?.turnoId
+  const token = body?.manageToken
   if (!validUuid(turnoId) || typeof token !== 'string' || !/^[0-9a-f]{64}$/.test(token)) {
     return NextResponse.json({ error: 'Reserva inválida' }, { status: 400 })
   }
@@ -43,15 +43,19 @@ export async function POST(request: NextRequest) {
   }
 
   const results = await Promise.all(jobs.map(async (job) => {
-    const { data: claimed } = await admin.rpc('turnly_claim_notification', { p_turno_id: turnoId, p_kind: job.kind })
+    const { data: claimed, error: claimError } = await admin.rpc('turnly_claim_notification', { p_turno_id: turnoId, p_kind: job.kind })
+    if (claimError) return 'failed'
     if (claimed !== true) return 'skipped'
-    const result = await resend.emails.send({ from, to: job.to, subject: job.subject, html: job.html })
-    const sent = !result.error && Boolean(result.data?.id)
-    await admin.rpc('turnly_complete_notification', {
-      p_turno_id: turnoId, p_kind: job.kind, p_status: sent ? 'sent' : 'failed',
-      p_provider_id: result.data?.id ?? null, p_error: result.error?.message ?? null,
+    const result = await resend.emails.send(
+      { from, to: job.to, subject: job.subject, html: job.html },
+      { idempotencyKey: `turnly-${turnoId}-${job.kind}` },
+    ).catch(() => null)
+    const providerId = result && !result.error ? result.data?.id : null
+    const { data: completed, error: completionError } = await admin.rpc('turnly_complete_notification', {
+      p_turno_id: turnoId, p_kind: job.kind, p_status: providerId ? 'sent' : 'failed',
+      p_provider_id: providerId ?? null, p_error: providerId ? null : 'delivery_failed',
     })
-    return sent ? 'sent' : 'failed'
+    return providerId && !completionError && completed === true ? 'sent' : 'failed'
   }))
   const sent = results.filter((result) => result === 'sent').length
   const failed = results.filter((result) => result === 'failed').length

@@ -103,6 +103,7 @@ try {
   }
 
   const data = { negocioId, staffId, servicioId, fecha, hora: '10:30', nombre: 'Cliente QA', telefono: '1123456789', email: 'test@example.com' }
+  await send('/api/notificar', 'POST', null, 400, /Reserva inválida/)
   await send('/api/public/reservas', 'POST', { ...data, fecha: '2026-02-30' }, 400, /Revisá/)
   for (const failure of ['error', 'disconnect', 'invalid']) {
     mode = failure

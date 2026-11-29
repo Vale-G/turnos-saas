@@ -1,10 +1,15 @@
 import type { Metadata, Viewport } from "next"
-import { Inter } from "next/font/google"
+import localFont from "next/font/local"
 import "./globals.css"
 import ProductAppearance from "@/components/ProductAppearance"
 import { Toaster } from 'sonner'
 
-const inter = Inter({ subsets: ["latin"], variable: "--turnly-font" })
+const inter = localFont({
+  src: "./fonts/InterVariable.woff2",
+  weight: "100 900",
+  display: "swap",
+  variable: "--turnly-font",
+})
 
 export const metadata: Metadata = {
   title: "Turnly | Reservas y gestión para tu negocio",

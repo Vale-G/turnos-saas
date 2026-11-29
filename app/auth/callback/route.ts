@@ -3,7 +3,7 @@ import { cookies } from 'next/headers'
 import { NextRequest, NextResponse } from 'next/server'
 
 export async function GET(request: NextRequest) {
-  const { searchParams, origin } = new URL(request.url)
+  const { searchParams } = request.nextUrl
   const code = searchParams.get('code')
   const flowId = searchParams.get('sb_flow_id')
   const requested = searchParams.get('next') ?? ''
@@ -26,8 +26,10 @@ export async function GET(request: NextRequest) {
     )
     const result = await supabase.auth.exchangeCodeForSession(code, flowId === null ? undefined : { flowId })
       .catch(() => null)
-    if (result?.data.session && !result.error) return NextResponse.redirect(`${origin}${next}`)
+    if (result?.data.session && !result.error) {
+      return new NextResponse(null, { status: 307, headers: { Location: next } })
+    }
   }
 
-  return NextResponse.redirect(`${origin}/login?error=oauth`)
+  return new NextResponse(null, { status: 307, headers: { Location: '/login?error=oauth' } })
 }

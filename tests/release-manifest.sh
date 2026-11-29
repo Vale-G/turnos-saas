@@ -41,21 +41,15 @@ for file in supabase/migrations/*.sql; do
 done
 psql -X -v ON_ERROR_STOP=1 <<'SQL'
 insert into auth.users(id,email,email_confirmed_at) values ('10000000-0000-4000-8000-000000000001','owner@example.test',now());
-insert into public.negocio(id,owner_id,nombre,slug)
-  values ('20000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000001','Comercio de ensayo','comercio-ensayo');
+insert into public.negocio(id,owner_id,nombre,slug,trial_hasta)
+  values ('20000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000001','Comercio de ensayo','comercio-ensayo',now()+interval '14 days');
 SQL
 pg_dump -Fc -f "$turnly_trial/baseline.dump"
 (cd "$turnly_trial" && sha256sum baseline.dump > SHA256SUMS && sha256sum -c SHA256SUMS)
 
-for file in supabase/migrations/*.sql; do
-  name="${file##*/}"
-  [[ "$name" < '20261118000100' || "$name" > '20261129052459_booking_cash_permissions.sql' ]] && continue
-  printf '\n-- %s\n' "$name" >> "$turnly_trial/manifest.sql"
-  sed -E '/^(begin|commit);$/Id' "$file" >> "$turnly_trial/manifest.sql"
-done
-test "$(grep -c '^-- [0-9]\{14\}_' "$turnly_trial/manifest.sql")" -eq 10
+bash scripts/qa-migration-plan.sh --sql > "$turnly_trial/manifest.sql"
+test "$(grep -c '^-- [0-9]\{14\}_' "$turnly_trial/manifest.sql")" -eq 11
 psql -X -v ON_ERROR_STOP=1 --single-transaction -f "$turnly_trial/manifest.sql"
-psql -X -v ON_ERROR_STOP=1 -f supabase/migrations/20261129054721_staff_assignments.sql
 psql -X -v ON_ERROR_STOP=1 <<'SQL'
 do $$
 begin
@@ -71,7 +65,9 @@ begin
 end $$;
 set role service_role;
 select graphql_public.graphql(null,null,null,null);
+reset role;
 SQL
+psql -X -v ON_ERROR_STOP=1 -f tests/fixtures/release-postflight.sql
 
 createdb turnly_manifest_restore
 pg_restore --exit-on-error -d turnly_manifest_restore "$turnly_trial/baseline.dump"
@@ -86,4 +82,4 @@ begin
   end if;
 end $$;
 SQL
-printf 'PASS PostgreSQL 17: diez migraciones, asignaciones, permisos y restauración sintética. Evidencia: %s\n' "$turnly_trial"
+printf 'PASS PostgreSQL 17: once migraciones, asignaciones, permisos y restauración sintética. Evidencia: %s\n' "$turnly_trial"

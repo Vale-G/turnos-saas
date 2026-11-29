@@ -19,44 +19,7 @@ La consulta de sólo lectura confirmó que el override exclusivo sigue `plain/co
 
 ## Aplicación controlada a QA
 
-Este procedimiento requiere autorización específica. Seguir las instrucciones de [captura y recuperación](recovery-and-activation.md), usar conexión directa con TLS verificado y `PGPASSFILE` privado, y registrar el commit exacto y los SHA-256 de los archivos de abajo. Preparar la aplicación en una copia descartable con el catálogo y las 11 entradas de QA. La décima migración de esta sesión requiere integrar su verificación con el ensayo previo.
-
-La consulta de sólo lectura confirmó las 11 versiones del mapa de reconciliación, incluida `20261118143016` como última. En local se verificaron los diez nombres y su orden, las seis envolturas transaccionales y el soporte de la CLI de reparación por referencia explícita.
-
-1. Con el tráfico de QA detenido, capturar un respaldo consistente, verificar `sha256sum -c SHA256SUMS` y disponer de una restauración apta. Confirmar proyecto `hwrlimcunbenxsvfbklr`, PostgreSQL 17, las 11 versiones exactas de la tabla histórica, grants de esquema de GraphQL para `service_role`, y la ausencia de versiones nuevas u objetos de un intento parcial. Detenerse ante diferencias.
-2. Preparar un archivo en un directorio local privado mediante el bloque siguiente. Revisar que las únicas envolturas transaccionales quitadas sean las líneas exteriores de los seis archivos que las declaran. Ensayar el mismo archivo en la copia antes de aplicar a QA.
-3. Ejecutar `psql -X --single-transaction -v ON_ERROR_STOP=1 -f "$turnly_qa_plan"` con el destino QA verificado y autorizado. Un error SQL aborta la transacción. La orden no reconcilia las versiones históricas ni actualiza su ledger administrado.
-4. Mantener el tráfico cerrado mientras se cotejan funciones, políticas, permisos, triggers, extensiones y catálogo con el ensayo local. Confirmar el trigger de caja, bloqueo de GraphQL para clientes y ejecución para `service_role`. Las transacciones de prueba que escriban datos y las pruebas de Auth requieren permiso específico. Si coincide, usar la CLI Supabase con soporte de `--remote` para marcar únicamente las diez versiones nuevas. Conservar el manifiesto y las huellas, ya que repair registra versiones y no ejecuta SQL. Volver a listar y comprobar las 11 entradas históricas más las diez nuevas.
-5. Si falla un control después del commit SQL, mantener QA cerrado y conservar el estado para diagnóstico. Evaluar una corrección hacia adelante o recuperar el respaldo en una instancia descartable y cotejarla antes de una restauración autorizada. Registrar cuál fue el último paso confirmado, incluyendo el estado del ledger. No usar `db push` ni ejecutar un rollback destructivo automático.
-
-```bash
-set -e
-turnly_qa_plan=$(mktemp /ruta/privada/turnly-qa-plan.XXXXXX)
-for migration in \
-  20261118000100_owner_operations \
-  20261118000200_owner_insights \
-  20261119000100_atomic_onboarding \
-  20261123000100_restrict_public_truncate \
-  20261123000200_commercial_subscriptions \
-  20261123000300_mercadopago_saas_adapter \
-  20261123000400_privacy_requests \
-  20261123000500_superadmin_directory \
-  20261124000100_qa_security_gates \
-  20261129052459_booking_cash_permissions
-do
-  sha256sum "supabase/migrations/${migration}.sql"
-  printf '\n-- %s\n' "$migration" >> "$turnly_qa_plan"
-  sed -E '/^(begin|commit);$/Id' "supabase/migrations/${migration}.sql" >> "$turnly_qa_plan"
-done
-```
-
-El comando de ledger se ejecuta únicamente después del cotejo posterior, con la misma autorización del cambio SQL y sin pasar contraseñas en argumentos.
-
-```bash
-supabase migration repair --remote=hwrlimcunbenxsvfbklr --status applied \
-  20261118000100 20261118000200 20261119000100 20261123000100 20261123000200 \
-  20261123000300 20261123000400 20261123000500 20261124000100 20261129052459
-```
+El [procedimiento vigente de validación real](validacion-real.md#once-migraciones-y-recuperación) reemplaza el manifiesto inicial de diez archivos.
 
 ## Checklist de validación y lanzamiento
 

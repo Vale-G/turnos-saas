@@ -12,7 +12,7 @@ Los RPC verifican al administrador y al destinatario de la invitación en Postgr
 
 `tests/release-manifest.sh` inicializa PostgreSQL 17 en un socket Unix privado. Aplica el manifiesto de diez SQL de [preparación](sprint-final.md#aplicación-controlada-a-qa) en una transacción, aplica después `20261129054721_staff_assignments.sql` y recupera un respaldo previo en otra base. Usa una fixture sintética de esquema, Auth y GraphQL, y omite el evento legado del sandbox plural. La prueba de función GraphQL verifica ACL y ejecución sobre el stub. Se conserva la evidencia anterior de GraphQL y Vault reales.
 
-Para una intervención autorizada, agregar la undécima migración al plan revisado y a la lista de versiones nuevas del ledger. Planificar con los comercios la creación de invitaciones antes de habilitar la agenda de empleados. Aplicar el procedimiento de respaldo, cierre, cotejo y recuperación de [recuperación y activación](recovery-and-activation.md).
+Para una intervención autorizada, usar el [manifiesto vigente de once migraciones](validacion-real.md#once-migraciones-y-recuperación). Planificar con los comercios la creación de invitaciones antes de habilitar la agenda de empleados. Aplicar el procedimiento de respaldo, cierre, cotejo y recuperación de [recuperación y activación](recovery-and-activation.md).
 
 ## Auth QA y reservas
 

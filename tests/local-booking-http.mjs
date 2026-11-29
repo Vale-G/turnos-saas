@@ -11,6 +11,7 @@ const fecha = '2026-12-02'
 let mode = 'error'
 let bookingCalls = 0
 let historyCalls = 0
+let onboardingCalls = 0
 const bookingMutations = []
 let lifecycle
 const ownerId = '10000000-0000-4000-8000-000000000001'
@@ -39,6 +40,28 @@ const database = createServer((req, res) => {
       const args = JSON.parse(body)
       const own = args.customer_id === ownerId && (!args.booking_id || args.booking_id === negocioId)
       res.end(JSON.stringify(own ? [{ id: negocioId, fecha, hora: '10:30', estado: 'confirmado', negocio_nombre: 'Comercio de prueba', servicio_nombre: 'Servicio de prueba' }] : []))
+    })
+    return
+  }
+  if (path === '/rest/v1/rpc/turnly_open_business') {
+    onboardingCalls++
+    if (req.headers.authorization !== 'Bearer ' + process.env.SUPABASE_SERVICE_ROLE_KEY) {
+      res.statusCode = 403
+      return res.end(JSON.stringify({ message: 'service role required' }))
+    }
+    let body = ''
+    req.on('data', chunk => { body += chunk })
+    req.on('end', () => {
+      const args = JSON.parse(body)
+      if (args.p_owner !== ownerId || args.p_trial_hasta !== null || args.p_slug !== 'local-de-prueba') {
+        res.statusCode = 400
+        return res.end(JSON.stringify({ message: 'unexpected onboarding arguments' }))
+      }
+      if (onboardingCalls > 1) {
+        res.statusCode = 409
+        return res.end(JSON.stringify({ code: '23505', message: 'synthetic duplicate' }))
+      }
+      return res.end(JSON.stringify(negocioId))
     })
     return
   }
@@ -104,6 +127,11 @@ try {
 
   const data = { negocioId, staffId, servicioId, fecha, hora: '10:30', nombre: 'Cliente QA', telefono: '1123456789', email: 'test@example.com' }
   await send('/api/notificar', 'POST', null, 400, /Reserva inválida/)
+  await send('/api/pago-local', 'POST', null, 400, /Turno inválido/)
+  await send('/api/sena', 'POST', null, 400, /Reserva inválida/)
+  await send('/api/checkout', 'POST', null, 400, /Solicitud inválida/)
+  const invalidWebhook = await fetch(origin + '/api/webhooks/mercadopago', { method: 'POST', body: 'null' })
+  assert.equal(invalidWebhook.status, 400)
   await send('/api/public/reservas', 'POST', { ...data, fecha: '2026-02-30' }, 400, /Revisá/)
   for (const failure of ['error', 'disconnect', 'invalid']) {
     mode = failure
@@ -116,6 +144,26 @@ try {
   await send('/api/suscripcion', 'POST', { action: 'change_plan', plan: 'pro', amount: 1 }, 401, /Iniciá sesión/)
   await send('/api/webhooks/suscripcion', 'POST', { type: 'payment', data: { id: 42 } }, 503, /deshabilitada/)
   await send('/api/cron/billing', 'POST', {}, 401, /No autorizado/)
+  const setup = {
+    nombre: 'Local de prueba', slug: 'local-de-prueba', apertura: '09:00', cierre: '18:00',
+    owner_id: otherCustomerId, p_owner: otherCustomerId, trial_hasta: '2099-01-01',
+  }
+  await send('/api/onboarding', 'POST', setup, 401, /No autenticado/)
+  async function onboard(payload) {
+    return fetch(origin + '/api/onboarding', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', cookie: sessionCookie('synthetic-customer') },
+      body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(10_000),
+    })
+  }
+  assert.equal((await onboard({ ...setup, cierre: '08:00' })).status, 400)
+  assert.equal(onboardingCalls, 0)
+  const opened = await onboard(setup)
+  assert.equal(opened.status, 201)
+  assert.deepEqual(await opened.json(), { id: negocioId })
+  assert.equal((await onboard(setup)).status, 409)
+  assert.equal(onboardingCalls, 2)
   const recovery = await fetch(origin + '/recuperar')
   assert.equal(recovery.status, 200)
   assert.match(await recovery.text(), /for="recovery-email"/)

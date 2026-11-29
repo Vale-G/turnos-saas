@@ -9,7 +9,7 @@ export async function POST(request: NextRequest) {
   const rate = rateLimitByIp(request, { limit: 5, windowMs: 60_000 }, 'local-payment')
   if (!rate.success) return NextResponse.json({ error: 'Demasiadas solicitudes' }, { status: 429 })
   const body = await request.json().catch(() => ({}))
-  if (!validUuid(body.turno_id)) return NextResponse.json({ error: 'Turno inválido' }, { status: 400 })
+  if (!validUuid(body?.turno_id)) return NextResponse.json({ error: 'Turno inválido' }, { status: 400 })
 
   const userClient = await createUserServerClient()
   const { data: { user } } = await userClient.auth.getUser()

@@ -17,8 +17,8 @@ export async function POST(request: NextRequest) {
   } catch {
     return NextResponse.json({ error: 'Solicitud inválida' }, { status: 400 })
   }
-  const turnoId = body.turno_id
-  const manageToken = body.manage_token
+  const turnoId = body?.turno_id
+  const manageToken = body?.manage_token
   if (!validUuid(turnoId) || typeof manageToken !== 'string' || !/^[0-9a-f]{64}$/.test(manageToken)) {
     return NextResponse.json({ error: 'Reserva inválida' }, { status: 400 })
   }

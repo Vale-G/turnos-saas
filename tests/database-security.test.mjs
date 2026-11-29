@@ -255,7 +255,7 @@ test('anon no puede leer tablas y RLS separa negocios autenticados', async (t) =
   await db.exec('reset role')
 })
 
-test('staff opera la agenda pero no modifica configuración ni elimina turnos', async (t) => {
+test('la agenda permite atención al staff y reserva los cobros al comercio autorizado', async (t) => {
   const db = await database()
   t.after(() => db.close())
   const ids = await seed(db)
@@ -266,11 +266,19 @@ test('staff opera la agenda pero no modifica configuración ni elimina turnos', 
       values ('${staffUser}', 'staff', '${ids.negocio}');
   `)
   const created = await book(db, ids, '16:00')
+  const turnoId = created.rows[0].turno_id
+  await db.exec(await readFile(new URL('../supabase/migrations/20261129052459_booking_cash_permissions.sql', import.meta.url), 'utf8'))
 
   await db.exec(`set role authenticated; set request.jwt.claim.sub = '${staffUser}'`)
   const visible = await db.query('select id from public.turno where id=$1', [created.rows[0].turno_id])
   assert.equal(visible.rows.length, 1)
   await db.query("update public.turno set estado='confirmado' where id=$1", [created.rows[0].turno_id])
+  const charge = () => db.query("update public.turno set pago_tipo='efectivo',pago_estado='cobrado' where id=$1 returning id", [turnoId])
+  await assert.rejects(charge, { code: '42501' })
+  await assert.rejects(() => db.query(`
+    insert into public.turno (negocio_id, staff_id, servicio_id, fecha, hora, estado, pago_estado)
+    values ($1,$2,$3,$4,'18:00','confirmado','cobrado')
+  `, [ids.negocio, ids.staff, ids.servicio, tomorrow()]), { code: '42501' })
   const serviceUpdate = await db.query("update public.servicio set precio=1 where id=$1 returning id", [ids.servicio])
   assert.equal(serviceUpdate.rows.length, 0)
   const deleted = await db.query('delete from public.turno where id=$1 returning id', [created.rows[0].turno_id])
@@ -281,6 +289,14 @@ test('staff opera la agenda pero no modifica configuración ni elimina turnos', 
   assert.equal(stored.rows[0].estado, 'confirmado')
   const service = await db.query('select precio from public.servicio where id=$1', [ids.servicio])
   assert.equal(Number(service.rows[0].precio), 1000)
+  await db.exec("set role authenticated; set request.jwt.claim.sub = '10000000-0000-4000-8000-000000000002'")
+  assert.equal((await charge()).rows.length, 0)
+  await db.exec(`set request.jwt.claim.sub = '${ids.owner}'`)
+  assert.equal((await charge()).rows.length, 1)
+  const providerState = () => db.query("update public.turno set pago_estado='approved' where id=$1 returning id", [turnoId])
+  await assert.rejects(providerState, { code: '42501' })
+  await db.exec('reset role; set role service_role')
+  assert.equal((await providerState()).rows.length, 1)
 })
 
 test('la entrega de correo se reclama una vez y permite reintentar un fallo', async (t) => {

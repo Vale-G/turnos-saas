@@ -310,9 +310,10 @@ test('la agenda limita cada empleado a su profesional y comercio asignados', asy
   const colleague = (await db.query("insert into public.staff(negocio_id,nombre) values ($1,'Colega') returning id", [ids.negocio])).rows[0].id
   const outside = (await db.query("insert into public.staff(negocio_id,nombre) values ($1,'Otro local') returning id", [ids.otherNegocio])).rows[0].id
   const outsideService = (await db.query("insert into public.servicio(negocio_id,nombre,duracion,precio) values ($1,'Otro servicio',60,1000) returning id", [ids.otherNegocio])).rows[0].id
-  const ownBooking = (await book(db, ids, '10:00')).rows[0].turno_id
+  const { turno_id: ownBooking, manage_token: manageToken } = (await book(db, ids, '10:00')).rows[0]
   const otherBooking = (await book(db, { ...ids, staff: colleague }, '10:00')).rows[0].turno_id
   const outsideBooking = (await book(db, { negocio: ids.otherNegocio, staff: outside, servicio: outsideService }, '10:00')).rows[0].turno_id
+  await db.exec(await readFile(new URL('../supabase/migrations/20261129052459_booking_cash_permissions.sql', import.meta.url), 'utf8'))
   await db.exec(await readFile(new URL('../supabase/migrations/20261129054721_staff_assignments.sql', import.meta.url), 'utf8'))
 
   const useIdentity = async id => {
@@ -347,8 +348,10 @@ test('la agenda limita cada empleado a su profesional y comercio asignados', asy
   assert.deepEqual(await visible(), [ownBooking])
   assert.equal((await db.query("update public.turno set estado='cancelado' where id=$1 returning id", [outsideBooking])).rows.length, 0)
   assert.equal((await db.query("update public.turno set estado='confirmado' where id=$1 returning id", [ownBooking])).rows.length, 1)
+  await assert.rejects(() => db.query("update public.turno set pago_estado='cobrado' where id=$1", [ownBooking]), { code: '42501' })
   assert.equal((await db.query("update public.turno set estado='cancelado' where id=$1 returning id", [otherBooking])).rows.length, 0)
   await assert.rejects(() => db.query("update public.turno set staff_id=$1, hora='11:00' where id=$2", [colleague, ownBooking]), { code: '42501' })
+  assert.equal((await db.query("update public.turno set hora='11:00' where id=$1 returning id", [ownBooking])).rows.length, 1)
   await assert.rejects(() => assign(ids.negocio, colleague, 'equipo@example.test'), { code: '42501' })
   await assert.rejects(() => db.query('select * from turnly_private.staff_assignment'), { code: '42501' })
   await assert.rejects(() => db.query("insert into public.bloqueo(negocio_id,staff_id,fecha,hora_inicio,hora_fin) values ($1,$2,$3,'12:00','13:00')",
@@ -364,6 +367,17 @@ test('la agenda limita cada empleado a su profesional y comercio asignados', asy
   await useIdentity(teammate)
   await accept(colleague)
   assert.deepEqual(await visible(), [otherBooking])
+
+  await db.exec('reset role; set role service_role')
+  const move = (token, time, staff) => db.query(
+    'select public.turnly_reschedule_public_booking($1,$2,$3,$4,$5) as changed',
+    [ownBooking, token, tomorrow(), time, staff],
+  )
+  assert.equal((await move('f'.repeat(64), '14:00', ids.staff)).rows[0].changed, false)
+  await assert.rejects(() => move(manageToken, '10:00', colleague), { code: '23P01' })
+  assert.equal((await move(manageToken, '14:00', ids.staff)).rows[0].changed, true)
+  assert.equal((await db.query('select public.turnly_cancel_public_booking($1,$2) as changed',
+    [ownBooking, manageToken])).rows[0].changed, true)
 })
 
 test('la entrega de correo se reclama una vez y permite reintentar un fallo', async (t) => {

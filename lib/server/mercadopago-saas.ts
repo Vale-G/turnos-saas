@@ -15,6 +15,26 @@ export type Config = {
   token: string; secret: string; application: string; collector: string; returnUrl: string; sandbox: boolean
 }
 
+export function sandboxBillingConfig(env: NodeJS.ProcessEnv): Config | null {
+  if (env.TURNLY_SAAS_BILLING !== 'sandbox' || env.VERCEL_ENV === 'production' || env.VERCEL_ENV === 'preview') return null
+  const ref = env.TURNLY_SAAS_SANDBOX_SUPABASE_REF ?? ''
+  if (!/^[a-z]{20}$/.test(ref) || ref === 'hwrlimcunbenxsvfbklr' || ref === 'akpwhsizquuhhlwincqs') return null
+  const db = `https://${ref}.supabase.co`
+  if (env.NEXT_PUBLIC_SUPABASE_URL !== db && env.NEXT_PUBLIC_SUPABASE_URL !== db + '/') return null
+
+  const token = env.TURNLY_SAAS_MP_TEST_TOKEN ?? ''
+  const secret = env.TURNLY_SAAS_MP_WEBHOOK_SECRET ?? ''
+  const application = env.TURNLY_SAAS_MP_APPLICATION_ID ?? ''
+  const collector = env.TURNLY_SAAS_MP_COLLECTOR_ID ?? ''
+  if (!token.startsWith('TEST-') || !secret || !/^\d+$/.test(application) || !/^\d+$/.test(collector)) return null
+  try {
+    const site = new URL(env.NEXT_PUBLIC_SITE_URL ?? '')
+    if (site.protocol !== 'https:' || site.username || site.password || site.pathname !== '/' || site.search || site.hash
+      || site.hostname === 'turnos-saas-eight.vercel.app' || site.origin !== env.TURNLY_SAAS_SANDBOX_ORIGIN) return null
+    return { token, secret, application, collector, returnUrl: new URL('/upgrade', site).href, sandbox: true }
+  } catch { return null }
+}
+
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const identifier = /^[a-zA-Z0-9_-]{1,96}$/
 const topics = new Set(['subscription_preapproval', 'subscription_authorized_payment', 'payment'])

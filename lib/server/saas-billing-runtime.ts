@@ -1,24 +1,9 @@
 import 'server-only'
 import { createAdminClient } from '@/lib/server/supabase'
-import { subscriptionClient, type Config, type Delivery, type Rpc } from '@/lib/server/mercadopago-saas'
+import { sandboxBillingConfig, subscriptionClient, type Config, type Delivery, type Rpc } from '@/lib/server/mercadopago-saas'
 
 export function billingConfig(): Config | null {
-  if (process.env.TURNLY_SAAS_BILLING !== 'sandbox') return null
-  const token = process.env.TURNLY_SAAS_MP_TEST_TOKEN ?? ''
-  const secret = process.env.TURNLY_SAAS_MP_WEBHOOK_SECRET ?? ''
-  const application = process.env.TURNLY_SAAS_MP_APPLICATION_ID ?? ''
-  const collector = process.env.TURNLY_SAAS_MP_COLLECTOR_ID ?? ''
-  try {
-    const db = new URL(process.env.NEXT_PUBLIC_SUPABASE_URL ?? '')
-    const site = new URL(process.env.NEXT_PUBLIC_SITE_URL ?? '')
-    if (db.origin !== 'https://hwrlimcunbenxsvfbklr.supabase.co' || db.pathname !== '/' || db.search || db.hash
-      || !token.startsWith('TEST-') || !secret || !/^\d+$/.test(application) || !/^\d+$/.test(collector)
-      || site.protocol !== 'https:' || site.username || site.password
-      || site.hostname === 'turnos-saas-eight.vercel.app'
-      || site.origin !== process.env.TURNLY_SAAS_SANDBOX_ORIGIN
-      || process.env.VERCEL_ENV === 'production') return null
-    return { token, secret, application, collector, returnUrl: new URL('/upgrade', site).href, sandbox: true }
-  } catch { return null }
+  return sandboxBillingConfig(process.env)
 }
 
 export function billingRuntime(config: Config) {

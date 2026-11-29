@@ -24,3 +24,8 @@ test('OAuth solo se anuncia disponible con cifrado y state seguros', async () =>
   assert.match(source, /stateSecret\(\)/)
   assert.match(source, /Buffer\.from\(encryptionKey\(\), 'base64'\)\.length !== 32/)
 })
+
+test('Preview bloquea credenciales de negocio antes de consultar Supabase', async () => {
+  const source = await readFile(oauthServer, 'utf8')
+  assert.match(source, /export async function getBusinessAccessToken[^\n]*\n\s+if \(process\.env\.VERCEL_ENV === 'preview'\) return null/)
+})

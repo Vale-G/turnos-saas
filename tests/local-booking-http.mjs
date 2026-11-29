@@ -12,6 +12,7 @@ let mode = 'error'
 let bookingCalls = 0
 let historyCalls = 0
 let onboardingCalls = 0
+let exchanges = 0
 const bookingMutations = []
 let lifecycle
 const ownerId = '10000000-0000-4000-8000-000000000001'
@@ -19,6 +20,8 @@ const otherCustomerId = '10000000-0000-4000-8000-000000000002'
 const sessionCookie = access_token => 'sb-127-auth-token=base64-' + Buffer.from(JSON.stringify({
   access_token, refresh_token: 'synthetic-refresh', expires_at: Math.floor(Date.now() / 1000) + 3600,
 })).toString('base64url')
+const verifierCookie = (name, value) => `sb-127-auth-token-${name}-code-verifier=base64-` +
+  Buffer.from(JSON.stringify(value)).toString('base64url')
 
 const database = createServer((req, res) => {
   res.setHeader('Content-Type', 'application/json')
@@ -27,6 +30,23 @@ const database = createServer((req, res) => {
     const account = { 'Bearer synthetic-customer': ownerId, 'Bearer synthetic-other': otherCustomerId }[req.headers.authorization]
     if (!account) { res.statusCode = 401; return res.end(JSON.stringify({ message: 'invalid session' })) }
     return res.end(JSON.stringify({ id: account, aud: 'authenticated', role: 'authenticated' }))
+  }
+  if (path === '/auth/v1/token' && new URL(req.url, origin).searchParams.get('grant_type') === 'pkce') {
+    exchanges++
+    let body = ''
+    req.on('data', chunk => { body += chunk })
+    req.on('end', () => {
+      const { auth_code, code_verifier } = JSON.parse(body)
+      if (!['signup-code', 'recovery-code'].includes(auth_code) || code_verifier !== 'correct-verifier') {
+        res.statusCode = 400
+        return res.end(JSON.stringify({ message: 'invalid or expired code', code: 'bad_code_verifier' }))
+      }
+      res.end(JSON.stringify({
+        access_token: 'synthetic-customer', refresh_token: 'synthetic-refresh', expires_in: 3600,
+        token_type: 'bearer', user: { id: ownerId, aud: 'authenticated', role: 'authenticated' },
+      }))
+    })
+    return
   }
   if (path === '/rest/v1/rpc/turnly_server_customer_history') {
     historyCalls++
@@ -164,6 +184,35 @@ try {
   assert.deepEqual(await opened.json(), { id: negocioId })
   assert.equal((await onboard(setup)).status, 409)
   assert.equal(onboardingCalls, 2)
+  const flow = 'flow-turnly-qa'
+  const requestCallback = (code, next, cookie) => fetch(
+    origin + '/auth/callback?' + new URLSearchParams({ code, next, sb_flow_id: flow }),
+    { headers: { cookie }, redirect: 'manual' },
+  )
+  const legacyVerifier = verifierCookie('flow-other-test', 'different-verifier')
+  const activeVerifier = verifierCookie('flow-' + flow, 'correct-verifier')
+  const missing = await requestCallback('signup-code', '/onboarding', legacyVerifier)
+  assert.equal(new URL(missing.headers.get('location'), origin).pathname, '/login')
+  assert.equal(exchanges, 0)
+  for (const [code, target, expected] of [
+    ['signup-code', '/onboarding', '/onboarding'],
+    ['recovery-code', '/recuperar/restablecer', '/recuperar/restablecer'],
+    ['signup-code', '/accesos-equipo', '/accesos-equipo'],
+    ['signup-code', '//outside.example.test', '/dashboard'],
+  ]) {
+    const callback = await requestCallback(code, target, activeVerifier + '; ' + legacyVerifier)
+    assert.equal(callback.status, 307)
+    assert.equal(new URL(callback.headers.get('location'), origin).href, origin + expected)
+    assert.ok(callback.headers.getSetCookie().some(cookie => cookie.startsWith('sb-127-auth-token=base64-')))
+  }
+  const expired = await requestCallback('expired-code', '/onboarding', activeVerifier)
+  assert.equal(new URL(expired.headers.get('location'), origin).pathname, '/login')
+  assert.equal(exchanges, 5)
+  const team = await fetch(origin + '/accesos-equipo', { redirect: 'manual' })
+  assert.equal(new URL(team.headers.get('location'), origin).searchParams.get('next'), '/accesos-equipo')
+  const employeeSignup = await fetch(origin + '/accesos-equipo/registro')
+  assert.equal(employeeSignup.status, 200)
+  assert.match(await employeeSignup.text(), /Crear cuenta de empleado/)
   const recovery = await fetch(origin + '/recuperar')
   assert.equal(recovery.status, 200)
   assert.match(await recovery.text(), /for="recovery-email"/)

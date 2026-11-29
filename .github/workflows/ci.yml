@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - "codex/**"
+      - "turnly-preparacion-local"
   workflow_dispatch:
 
 permissions:

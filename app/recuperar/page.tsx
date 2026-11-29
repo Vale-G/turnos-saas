@@ -20,13 +20,13 @@ export default function RecoveryRequest() {
       // Give the same result for unknown accounts and network/provider errors.
     } finally { setSent(true); setBusy(false) }
   }
-  return <main className="mx-auto max-w-md space-y-5 p-6 text-white">
+  return <main className="mx-auto max-w-md space-y-5 px-4 py-8 text-product-ink">
     <h1 className="text-3xl font-bold">Recuperar contraseña</h1>
     <form onSubmit={submit} className="space-y-4">
       <label htmlFor="recovery-email">Correo de la cuenta</label>
       <input id="recovery-email" type="email" autoComplete="email" required value={email}
-        onChange={event => setEmail(event.target.value)} className="block w-full rounded border p-3" />
-      <button disabled={busy || sent} className="min-h-11 rounded bg-white px-4 font-bold text-black">Enviar enlace</button>
+        disabled={busy} onChange={event => { setEmail(event.target.value); setSent(false) }} className="product-field block min-h-11 w-full" />
+      <button disabled={busy} className="min-h-11 rounded border border-product-line px-4 font-bold disabled:opacity-60">{busy ? 'Enviando…' : sent ? 'Reenviar enlace' : 'Enviar enlace'}</button>
     </form>
     {sent && <p role="status">Si el correo está registrado, vas a recibir un enlace. Revisá correo no deseado y esperá antes de volver a intentar.</p>}
     <Link href="/login" className="underline">Volver a iniciar sesión</Link>

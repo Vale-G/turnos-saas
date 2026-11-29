@@ -37,7 +37,8 @@ const database = createServer((req, res) => {
     req.on('data', chunk => { body += chunk })
     req.on('end', () => {
       const { auth_code, code_verifier } = JSON.parse(body)
-      if (!['signup-code', 'recovery-code'].includes(auth_code) || code_verifier !== 'correct-verifier') {
+      const expectedVerifiers = { 'signup-code': 'signup-verifier', 'recovery-code': 'recovery-verifier' }
+      if (!Object.hasOwn(expectedVerifiers, auth_code) || code_verifier !== expectedVerifiers[auth_code]) {
         res.statusCode = 400
         return res.end(JSON.stringify({ message: 'invalid or expired code', code: 'bad_code_verifier' }))
       }
@@ -184,30 +185,37 @@ try {
   assert.deepEqual(await opened.json(), { id: negocioId })
   assert.equal((await onboard(setup)).status, 409)
   assert.equal(onboardingCalls, 2)
-  const flow = 'flow-turnly-qa'
-  const requestCallback = (code, next, cookie) => fetch(
-    origin + '/auth/callback?' + new URLSearchParams({ code, next, sb_flow_id: flow }),
-    { headers: { cookie }, redirect: 'manual' },
-  )
-  const legacyVerifier = verifierCookie('flow-other-test', 'different-verifier')
-  const activeVerifier = verifierCookie('flow-' + flow, 'correct-verifier')
-  const missing = await requestCallback('signup-code', '/onboarding', legacyVerifier)
+  const signupFlow = 'turnly-signup'
+  const recoveryFlow = 'turnly-recovery'
+  const requestCallback = (code, next, cookie, flow) => {
+    const query = new URLSearchParams({ code, next })
+    if (flow) query.set('sb_flow_id', flow)
+    return fetch(origin + '/auth/callback?' + query, { headers: { cookie }, redirect: 'manual' })
+  }
+  const signupVerifier = verifierCookie('flow-' + signupFlow, 'signup-verifier')
+  const recoveryVerifier = verifierCookie('flow-' + recoveryFlow, 'recovery-verifier')
+  const bothVerifiers = signupVerifier + '; ' + recoveryVerifier
+  const legacyVerifier = 'sb-127-auth-token-code-verifier=base64-' +
+    Buffer.from(JSON.stringify('signup-verifier')).toString('base64url')
+
+  const missing = await requestCallback('signup-code', '/onboarding', recoveryVerifier, signupFlow)
   assert.equal(new URL(missing.headers.get('location'), origin).pathname, '/login')
   assert.equal(exchanges, 0)
-  for (const [code, target, expected] of [
-    ['signup-code', '/onboarding', '/onboarding'],
-    ['recovery-code', '/recuperar/restablecer', '/recuperar/restablecer'],
-    ['signup-code', '/accesos-equipo', '/accesos-equipo'],
-    ['signup-code', '//outside.example.test', '/dashboard'],
+  for (const [code, target, expected, cookie, flow] of [
+    ['signup-code', '/onboarding', '/onboarding', bothVerifiers, signupFlow],
+    ['recovery-code', '/recuperar/restablecer', '/recuperar/restablecer', bothVerifiers, recoveryFlow],
+    ['signup-code', '/accesos-equipo', '/accesos-equipo', bothVerifiers, signupFlow],
+    ['signup-code', '//outside.example.test', '/dashboard', bothVerifiers, signupFlow],
+    ['signup-code', '/onboarding', '/onboarding', legacyVerifier],
   ]) {
-    const callback = await requestCallback(code, target, activeVerifier + '; ' + legacyVerifier)
+    const callback = await requestCallback(code, target, cookie, flow)
     assert.equal(callback.status, 307)
     assert.equal(new URL(callback.headers.get('location'), origin).href, origin + expected)
     assert.ok(callback.headers.getSetCookie().some(cookie => cookie.startsWith('sb-127-auth-token=base64-')))
   }
-  const expired = await requestCallback('expired-code', '/onboarding', activeVerifier)
+  const expired = await requestCallback('expired-code', '/onboarding', signupVerifier, signupFlow)
   assert.equal(new URL(expired.headers.get('location'), origin).pathname, '/login')
-  assert.equal(exchanges, 5)
+  assert.equal(exchanges, 6)
   const team = await fetch(origin + '/accesos-equipo', { redirect: 'manual' })
   assert.equal(new URL(team.headers.get('location'), origin).searchParams.get('next'), '/accesos-equipo')
   const employeeSignup = await fetch(origin + '/accesos-equipo/registro')

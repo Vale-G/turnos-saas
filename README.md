@@ -1,40 +1,47 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Turnly
 
-## Getting Started
+Turnly es una aplicación SaaS para que negocios administren servicios, profesionales, disponibilidad, reservas, clientes, caja e informes. La aplicación utiliza páginas públicas de reserva y un panel autenticado.
 
-First, run the development server:
+## Stack
+
+- Next.js 16 con App Router, React 19 y TypeScript.
+- Supabase para autenticación, PostgreSQL y políticas RLS.
+- Mercado Pago para checkout, señas y suscripciones.
+- Resend para notificaciones.
+- Tailwind CSS 4.
+
+## Desarrollo local
+
+Requisitos: Node.js compatible con las dependencias fijadas en `package-lock.json` y npm.
 
 ```bash
+npm ci
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Controles
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+```bash
+npm test
+npm run lint
+npm run typecheck
+npm run build
+```
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+Los controles locales no sustituyen las pruebas de integración, RLS, concurrencia ni E2E. La CI de GitHub Actions es la evidencia de referencia para cada commit; consultar [Pruebas y CI](docs/TESTING.md).
 
-## Learn More
+## Documentación técnica
 
-To learn more about Next.js, take a look at the following resources:
+- [Contexto rápido para agentes](docs/AI_CONTEXT.md)
+- [Resumen del producto](docs/PROJECT_OVERVIEW.md)
+- [Arquitectura](docs/ARCHITECTURE.md)
+- [Seguridad](docs/SECURITY.md)
+- [Base de datos y RLS](docs/DATABASE_AND_RLS.md)
+- [Pagos y suscripciones](docs/PAYMENTS.md)
+- [Pruebas y CI](docs/TESTING.md)
+- [Roadmap y puertas de salida](docs/ROADMAP.md)
+- [Changelog](docs/CHANGELOG.md)
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Seguridad y despliegues
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
-
-### Ejecutor externo de facturación SaaS
-
-El scheduler autorizado puede ejecutar `node scripts/run-billing-worker.mjs` con `TURNLY_BILLING_WORKER_ORIGIN` y `TURNLY_SAAS_WORKER_SECRET` configurados en su entorno privado. El origen se configura sin ruta y debe usar HTTPS. Consultá la preparación y los controles pendientes en [el informe final](docs/FINAL_RELEASE_REPORT.md).
+No usar credenciales, pagos ni datos reales en pruebas. No aplicar migraciones ni cambios RLS sobre producción desde una rama de trabajo. No fusionar ni desplegar una candidata sin revisión independiente y aprobación explícita. Un Preview en estado READY no demuestra que esté conectado a un Supabase de QA ni que los flujos funcionales estén aprobados.

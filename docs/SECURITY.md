@@ -44,3 +44,24 @@ Los hallazgos están documentados, no corregidos. El [PR #10](https://github.com
 - **SECURITY DEFINER:** `public.get_negocio_id_for_user()`, `public.handle_new_user()` y `public.registrar_movimiento_stock(...)` son ejecutables por `anon` y `authenticated` según el catálogo y el advisor de Supabase. Tienen search_path configurado a `public`; no se leyó su cuerpo ni se ejecutaron. Se requiere auditar los callers y las comprobaciones de autorización antes de restringir privilegios.
 - El advisor también reporta protección de contraseñas filtradas deshabilitada. Referencias: [lint de funciones privilegiadas](https://supabase.com/docs/guides/database/database-linter?lint=0028_anon_security_definer_function_executable) y [protección de contraseñas](https://supabase.com/docs/guides/auth/password-security#password-strength-and-leaked-password-protection).
 - **Puerta P0 abierta:** no hay pruebas de rol anónimo/propietario A/propietario B en sandbox compatible. No modificar policies, grants ni tokens de producción en esta rama.
+
+
+## Revisión independiente del release — 2026-11-30 / seguimiento 2026-12-01
+
+La QA independiente del PR #31 (`553ff2161397215dd563f0acde0a9357389b3a42`) confirmó CI verde, pero dejó la candidata en **NO-GO para producción**.
+
+- **P1 — revocación de empleados:** `turnly_set_staff_assignment(..., NULL)` y el reemplazo en `turnly_accept_staff_assignment` podían eliminar/cambiar `staff_assignment` sin retirar el `adminrol` `staff` huérfano. Como `can_access_business` admite ese rol, el empleado anterior podía conservar lecturas del negocio.
+- **Corrección propuesta en rama aislada:** `codex/fix-staff-revocation-20261201`, migración `20261201000100_staff_assignment_revocation.sql` y regresión en `tests/database-security.test.mjs`. El cambio solo está en GitHub; CI y QA del nuevo HEAD están pendientes. No se aplicó en ninguna base.
+- **P1 — pagos:** la función `turnly_apply_booking_payment` aún puede aceptar IDs distintos para la misma seña/saldo; falta conciliación atómica por turno y concepto, y pruebas de preferencias concurrentes.
+- **P0 operativo:** el Preview READY no demuestra conexión aislada a Supabase QA ni autenticación remota probada. No ejecutar migraciones, pagos, correo ni E2E con escrituras hasta acreditar el aislamiento.
+
+La CI previa [46274850257](https://github.com/Vale-G/turnos-saas/actions/runs/46274850257) pasó 109 pruebas y los jobs de build, lint y Chromium; esa evidencia corresponde al HEAD anterior, no a la corrección nueva.
+
+
+## Resultado de la corrección de revocación — 2026-12-01
+
+La regresión añadida en PR #32 pasó en GitHub Actions [46637839948](https://github.com/Vale-G/turnos-saas/actions/runs/46637839948): 110/110 pruebas y cinco jobs verdes. El escenario verifica que revocar una asignación conserva el rol si el empleado tiene otra, que revocar la última elimina el rol staff y que reemplazar al empleado retira el acceso del anterior.
+
+**Límite importante:** la migración nueva corrige revocaciones/reemplazos futuros. No ejecuta limpieza masiva de filas `adminrol` staff que ya pudieran haber quedado huérfanas por versiones anteriores. Antes de autorizar una migración remota, auditar esas filas en una restauración privada y revisar cada caso; no borrarlas automáticamente en producción.
+
+Los Preview Vercel de la rama de corrección fallaron por la protección `assertPreviewIsolation`, que exige la rama candidata de QA. La protección se mantuvo. Sigue abierto el P1 de doble liquidación y no se probó Supabase Auth/RLS remoto.

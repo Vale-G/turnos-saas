@@ -12,6 +12,8 @@ const rolesMigration = new URL('../supabase/migrations/20261109020119_role_permi
 const notificationMigration = new URL('../supabase/migrations/20261110103749_notification_delivery.sql', import.meta.url)
 const personalizationMigration = new URL('../supabase/migrations/20261112214500_business_personalization.sql', import.meta.url)
 const planLimitsMigration = new URL('../supabase/migrations/20261113190000_plan_limits_and_payment_access.sql', import.meta.url)
+const staffAssignmentsMigration = new URL('../supabase/migrations/20261129054721_staff_assignments.sql', import.meta.url)
+const staffAssignmentRevocationMigration = new URL('../supabase/migrations/20261201000100_staff_assignment_revocation.sql', import.meta.url)
 
 async function database(seedLegacy) {
   const db = new PGlite({ extensions: { pgcrypto } })
@@ -40,6 +42,13 @@ async function database(seedLegacy) {
     await db.exec(await readFile(new URL('../supabase/migrations/20261114040100_reminder_delivery.sql', import.meta.url), 'utf8'))
     for (const file of ["20261118000100_owner_operations.sql", "20261118000200_owner_insights.sql", "20261119000100_atomic_onboarding.sql"]) await db.exec(await readFile(new URL("../supabase/migrations/" + file, import.meta.url), "utf8"))
   } catch (error) { await db.close(); throw error }
+  return db
+}
+
+async function staffAssignmentDatabase() {
+  const db = await database()
+  await db.exec(await readFile(staffAssignmentsMigration, 'utf8'))
+  await db.exec(await readFile(staffAssignmentRevocationMigration, 'utf8'))
   return db
 }
 
@@ -956,4 +965,130 @@ test('directorio administrativo exige rol y filtra sin devolver correos', async 
   assert.equal(directory.rows.length, 1)
   assert.equal(directory.rows[0].id, negocio)
   assert.doesNotMatch(JSON.stringify(directory), /@example/)
+})
+
+
+test('revocar la última asignación y reemplazar un profesional retira el acceso del empleado anterior', async t => {
+  const db = await staffAssignmentDatabase()
+  t.after(() => db.close())
+  const ids = await seed(db)
+  const employeeA = '10000000-0000-4000-8000-000000000003'
+  const employeeB = '10000000-0000-4000-8000-000000000004'
+  const secondStaff = '40000000-0000-4000-8000-000000000002'
+
+  await db.query(
+    "insert into auth.users(id,email,email_confirmed_at) values ($1,$2,now()),($3,$4,now())",
+    [employeeA, 'staff-a@example.test', employeeB, 'staff-b@example.test'],
+  )
+  await db.query(
+    "insert into public.staff(id,negocio_id,nombre) values ($1,$2,'Segundo profesional QA')",
+    [secondStaff, ids.negocio],
+  )
+  await db.query(
+    "insert into public.adminrol(user_id,role,negocio_id) values ($1,'owner',$2)",
+    [ids.owner, ids.negocio],
+  )
+
+  const actAs = async user => db.exec(
+    `set role authenticated; set request.jwt.claim.sub='${user}'`,
+  )
+  const resetRole = async () => db.exec('reset role')
+
+  // The same employee can operate two professionals in the same business.
+  await actAs(ids.owner)
+  await db.query(
+    'select public.turnly_set_staff_assignment($1,$2,$3)',
+    [ids.negocio, ids.staff, 'staff-a@example.test'],
+  )
+  await db.query(
+    'select public.turnly_set_staff_assignment($1,$2,$3)',
+    [ids.negocio, secondStaff, 'staff-a@example.test'],
+  )
+  await resetRole()
+
+  await actAs(employeeA)
+  await db.query('select public.turnly_accept_staff_assignment($1)', [ids.staff])
+  await db.query('select public.turnly_accept_staff_assignment($1)', [secondStaff])
+  await resetRole()
+
+  // Removing one of two assignments must preserve the employee's tenant role.
+  await actAs(ids.owner)
+  await db.query(
+    'select public.turnly_set_staff_assignment($1,$2,null)',
+    [ids.negocio, ids.staff],
+  )
+  await resetRole()
+
+  await actAs(employeeA)
+  assert.equal(
+    (await db.query('select turnly_private.can_access_business($1) as allowed', [ids.negocio])).rows[0].allowed,
+    true,
+  )
+  await resetRole()
+  assert.equal(
+    (await db.query('select count(*)::int as total from turnly_private.staff_assignment where user_id=$1', [employeeA])).rows[0].total,
+    1,
+  )
+
+  // Removing the final assignment must remove only the staff role.
+  await actAs(ids.owner)
+  await db.query(
+    'select public.turnly_set_staff_assignment($1,$2,null)',
+    [ids.negocio, secondStaff],
+  )
+  await resetRole()
+
+  await actAs(employeeA)
+  assert.equal(
+    (await db.query('select turnly_private.can_access_business($1) as allowed', [ids.negocio])).rows[0].allowed,
+    false,
+  )
+  assert.equal(
+    (await db.query('select count(*)::int as total from public.adminrol where user_id=$1', [employeeA])).rows[0].total,
+    0,
+  )
+  await resetRole()
+
+  // Reassigning the professional must also retire the previous employee's role.
+  await actAs(ids.owner)
+  await db.query(
+    'select public.turnly_set_staff_assignment($1,$2,$3)',
+    [ids.negocio, ids.staff, 'staff-a@example.test'],
+  )
+  await resetRole()
+  await actAs(employeeA)
+  await db.query('select public.turnly_accept_staff_assignment($1)', [ids.staff])
+  await resetRole()
+
+  await actAs(ids.owner)
+  await db.query(
+    'select public.turnly_set_staff_assignment($1,$2,$3)',
+    [ids.negocio, ids.staff, 'staff-b@example.test'],
+  )
+  await resetRole()
+  await actAs(employeeB)
+  await db.query('select public.turnly_accept_staff_assignment($1)', [ids.staff])
+  assert.equal(
+    (await db.query('select turnly_private.can_access_business($1) as allowed', [ids.negocio])).rows[0].allowed,
+    true,
+  )
+  await resetRole()
+
+  await actAs(employeeA)
+  assert.equal(
+    (await db.query('select turnly_private.can_access_business($1) as allowed', [ids.negocio])).rows[0].allowed,
+    false,
+  )
+  assert.equal(
+    (await db.query('select count(*)::int as total from public.adminrol where user_id=$1', [employeeA])).rows[0].total,
+    0,
+  )
+  await resetRole()
+
+  await actAs(ids.owner)
+  assert.equal(
+    (await db.query('select role from public.adminrol where user_id=$1', [ids.owner])).rows[0].role,
+    'owner',
+  )
+  await resetRole()
 })

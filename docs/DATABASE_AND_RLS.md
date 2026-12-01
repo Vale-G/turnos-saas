@@ -51,3 +51,39 @@ Se consultaron exclusivamente metadatos de `information_schema` y `pg_constraint
 - El historial de migraciones registrado en producción muestra `20260328185034_fix_pascal_case_views_and_missing_columns` y `20260328185037_fix_bloque_horario_rls_policy`; no demuestra que el esquema entero esté versionado.
 
 **Pendiente para un sandbox fiel:** obtener un snapshot *solo de esquema* que incluya tipos, defaults, claves, índices, vistas, triggers, funciones y políticas RLS, revisar cuidadosamente funciones privilegiadas y preparar una migración versionada y reversible. No copiar datos ni secretos; no aplicar automáticamente a `Tunero 2` ni a producción. La evidencia de columnas/FK por sí sola no es una migración lista para ejecutar.
+
+
+## Ciclo de vida de asignaciones de staff — 2026-12-01
+
+La migración `20261129054721_staff_assignments.sql` crea `turnly_private.staff_assignment` y las funciones de invitación, aceptación y revocación.
+
+**Hallazgo QA:** quitar la última asignación o reemplazar a un empleado podía dejar su fila `public.adminrol` con `role='staff'`. `turnly_private.can_access_business(uuid)` concede acceso al tenant cuando existe esa fila, aunque ya no haya asignación activa.
+
+**Corrección candidata:** `20261201000100_staff_assignment_revocation.sql`, en la rama `codex/fix-staff-revocation-20261201`. La función actualizada:
+- serializa operaciones por identidad con advisory locks;
+- conserva el rol mientras exista otra asignación activa del mismo empleado en el negocio;
+- elimina únicamente el rol `staff` huérfano al revocar la última asignación o reemplazar al profesional;
+- no elimina roles owner/admin.
+
+La migración es aditiva y está pendiente de CI/revisión. Solo se carga en pruebas aisladas; no se aplicó a Supabase QA ni producción. Ver regresión en `tests/database-security.test.mjs`.
+
+
+### Datos legados que requieren auditoría
+
+La migración `20261201000100_staff_assignment_revocation.sql` evita dejar un rol `staff` huérfano en nuevas revocaciones o reemplazos. **No elimina automáticamente** roles huérfanos creados antes de la corrección.
+
+Consulta de solo lectura para ejecutar únicamente sobre una restauración privada compatible, no sobre producción desde este flujo:
+
+```sql
+select ar.user_id, ar.negocio_id
+from public.adminrol ar
+where ar.role = 'staff'
+  and not exists (
+    select 1
+    from turnly_private.staff_assignment a
+    where a.user_id = ar.user_id
+      and a.negocio_id = ar.negocio_id
+  );
+```
+
+Revisar los resultados y su historial antes de diseñar cualquier limpieza. La prueba PGlite de PR #32 pasó en CI, pero no prueba datos legados ni concurrencia de asignaciones en Supabase real.

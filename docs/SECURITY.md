@@ -56,3 +56,12 @@ La QA independiente del PR #31 (`553ff2161397215dd563f0acde0a9357389b3a42`) conf
 - **P0 operativo:** el Preview READY no demuestra conexión aislada a Supabase QA ni autenticación remota probada. No ejecutar migraciones, pagos, correo ni E2E con escrituras hasta acreditar el aislamiento.
 
 La CI previa [46274850257](https://github.com/Vale-G/turnos-saas/actions/runs/46274850257) pasó 109 pruebas y los jobs de build, lint y Chromium; esa evidencia corresponde al HEAD anterior, no a la corrección nueva.
+
+
+## Resultado de la corrección de revocación — 2026-12-01
+
+La regresión añadida en PR #32 pasó en GitHub Actions [46637839948](https://github.com/Vale-G/turnos-saas/actions/runs/46637839948): 110/110 pruebas y cinco jobs verdes. El escenario verifica que revocar una asignación conserva el rol si el empleado tiene otra, que revocar la última elimina el rol staff y que reemplazar al empleado retira el acceso del anterior.
+
+**Límite importante:** la migración nueva corrige revocaciones/reemplazos futuros. No ejecuta limpieza masiva de filas `adminrol` staff que ya pudieran haber quedado huérfanas por versiones anteriores. Antes de autorizar una migración remota, auditar esas filas en una restauración privada y revisar cada caso; no borrarlas automáticamente en producción.
+
+Los Preview Vercel de la rama de corrección fallaron por la protección `assertPreviewIsolation`, que exige la rama candidata de QA. La protección se mantuvo. Sigue abierto el P1 de doble liquidación y no se probó Supabase Auth/RLS remoto.

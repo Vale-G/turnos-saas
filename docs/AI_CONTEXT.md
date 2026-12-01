@@ -129,3 +129,33 @@ QA independiente: se solicitó una ejecución inmediata después del cambio; el 
 
 - Código de reservas probado en `97fb8b96804b8788e225a36ddc66c80bb6acfd90`: [run 41048104243](https://github.com/Vale-G/turnos-saas/actions/runs/41048104243), build aprobado, tests 17/17 aprobados, lint **fallido** 26 errores/15 warnings; auditoría 20 vulnerabilidades. No significa seguridad aprobada.
 - Ver `docs/SECURITY.md` para la auditoría de metadatos del Día 5 y `docs/TESTING.md` para limitaciones. Pendiente re-QA y P0 de acceso público/RLS; PR #11 draft, producción intacta.
+
+
+## Estado verificado — 2026-12-01
+
+### Fuente de verdad y release
+
+- Rama estable indicada para producción: `codex/revisar-informes-de-turnos-cancelados` @ `07bd2ee75b16e91a3d31f63b60cf7d8796d614cf`. No se modificó.
+- Deployment de producción Vercel observado: `READY` en `bc234fb0b8c981935602168ca0b6982d24d0956f`. No coincide con la punta actual de la rama; no asumir que los commits posteriores estén desplegados.
+- PR #31 sigue abierto y en borrador. Rama `codex/turnly-release-qa-gates`, HEAD `553ff2161397215dd563f0acde0a9357389b3a42`, base PR #30 @ `d1d73b58960c63eb5605f7a6e0a39bce4fc72778`.
+- Preview de PR #31 está `READY` en el commit `553ff216`; esto no acredita aislamiento de Supabase/Auth ni E2E remoto.
+
+### CI y QA del HEAD anterior
+
+- GitHub Actions [run 46274850257](https://github.com/Vale-G/turnos-saas/actions/runs/46274850257): cinco jobs `success`; `npm test` 109/109, concurrencia PostgreSQL 17, TypeScript/build, HTTP loopback, Chromium, ESLint y auditoría npm con 0 vulnerabilidades.
+- Los logs muestran advertencias `EBADENGINE`: CI usa Node 22 y `@humanfs/core`, `@humanfs/node` y `@humanfs/types` declaran Node >=24. No falló el run; compatibilidad pendiente de alinear.
+- La QA independiente del 30/11 sobre `553ff216` NO APROBÓ la candidata para producción: halló revocación incompleta de empleados, posible doble liquidación de seña/saldo y falta de cobertura CI del flujo de asignaciones.
+
+### Corrección aislada en curso
+
+- Rama nueva: `codex/fix-staff-revocation-20261201`, creada desde el HEAD de PR #31 (`553ff216`) porque el defecto está en la candidata y no existe en la rama estable. No modifica la rama estable.
+- Migración aditiva: `supabase/migrations/20261201000100_staff_assignment_revocation.sql`, commit `f30564929bb39ecb411e64b1e44abc8de3942bb6`. Al revocar o reemplazar un profesional, elimina el rol `staff` anterior solo cuando ya no conserva otra asignación en el negocio; preserva roles owner/admin.
+- Regresión: `tests/database-security.test.mjs`, commit `0cc48cd4fa97e73c4cf64eb8cafc30b2bd639245`. Carga la migración de asignaciones y cubre revocación parcial, revocación final y reemplazo de empleado.
+- CI y QA de esta rama todavía pendientes. No se aplicó ninguna migración remota ni se hicieron escrituras en Supabase.
+
+### Bloqueos que siguen abiertos
+
+- P0 de aislamiento real de Preview/Supabase/Auth y E2E remoto: no acreditado.
+- P1 de doble liquidación: `turnly_apply_booking_payment` todavía debe impedir un segundo ID de pago aprobado para la misma seña/saldo y cubrir creación concurrente de preferencias.
+- P1 de respaldo: `scripts/backup-qa.py` solo comprueba `pg_dump`; faltan preflight de `psql` y `pg_restore`.
+- No fusionar, desplegar ni ejecutar migraciones remotas. Consultar [Seguridad](SECURITY.md), [Base de datos/RLS](DATABASE_AND_RLS.md), [Pagos](PAYMENTS.md), [Pruebas](TESTING.md) y [Roadmap](ROADMAP.md).

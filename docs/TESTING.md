@@ -248,3 +248,14 @@ No se hizo merge, despliegue, migración, cambio de RLS, escritura en la base ac
 - Commits de implementación: migración `f30564929bb39ecb411e64b1e44abc8de3942bb6`; test `0cc48cd4fa97e73c4cf64eb8cafc30b2bd639245`.
 - **Estado:** test escrito, todavía no ejecutado en esta rama. La CI previa del HEAD anterior [46274850257](https://github.com/Vale-G/turnos-saas/actions/runs/46274850257) pasó 109 pruebas, pero no incluye esta migración ni esta regresión. Esperar CI del nuevo PR antes de marcarla aprobada.
 - Integración Supabase QA, RLS remoto, Auth real, E2E y Mercado Pago Sandbox siguen bloqueados/no probados.
+
+
+## 2026-12-01 — resultado CI de PR #32
+
+- Primer run [46637449691](https://github.com/Vale-G/turnos-saas/actions/runs/46637449691): falló `npm test` por el fixture de prueba. La migración de asignaciones se había agregado al constructor compartido `database()`, alterando tests que esperan el esquema anterior y duplicando `staff_id_negocio_key`.
+- Corrección de test harness: migraciones `20261129054721_staff_assignments.sql` y `20261201000100_staff_assignment_revocation.sql` se cargan ahora solo en `staffAssignmentDatabase()`. No se cambió la lógica para ocultar la falla.
+- Re-run del HEAD `ea18f646161ec17bb3cb7d4de9284e4026ebb9b2`: [46637839948](https://github.com/Vale-G/turnos-saas/actions/runs/46637839948), cinco jobs aprobados. `npm test`: **110 pass / 0 fail**; PostgreSQL 17 nativo: concurrencia de reservas, cupos y pagos aprobada; ESLint aprobado; TypeScript/build, HTTP loopback y Chromium aprobados.
+- `npm audit` detectó 1 crítica: `cross-spawn@7.0.6`, transitiva de ESLint, rango vulnerable 7.0.0–7.0.6, GHSA-ghv9-86vm-4v8m, fix disponible. No se aplicó una actualización automática.
+- Advertencias: `@humanfs/core`, `@humanfs/node` y `@humanfs/types` requieren Node >=24, mientras CI usa Node 22. No bloqueó este run.
+- Vercel Preview de PR #32 no está disponible: ambos proyectos fallaron en `assertPreviewIsolation` porque la rama de corrección no es la rama candidata autorizada. No se debe quitar esta protección.
+- Alcance no probado: Supabase QA/Auth real, RLS remoto, concurrencia de asignaciones sobre PostgreSQL real, E2E de gestión de staff y Mercado Pago Sandbox.

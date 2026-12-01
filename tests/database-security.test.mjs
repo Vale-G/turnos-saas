@@ -41,9 +41,14 @@ async function database(seedLegacy) {
     await db.exec(await readFile(new URL('../supabase/migrations/20261114040000_selective_mvp.sql', import.meta.url), 'utf8'))
     await db.exec(await readFile(new URL('../supabase/migrations/20261114040100_reminder_delivery.sql', import.meta.url), 'utf8'))
     for (const file of ["20261118000100_owner_operations.sql", "20261118000200_owner_insights.sql", "20261119000100_atomic_onboarding.sql"]) await db.exec(await readFile(new URL("../supabase/migrations/" + file, import.meta.url), "utf8"))
-    await db.exec(await readFile(staffAssignmentsMigration, 'utf8'))
-    await db.exec(await readFile(staffAssignmentRevocationMigration, 'utf8'))
   } catch (error) { await db.close(); throw error }
+  return db
+}
+
+async function staffAssignmentDatabase() {
+  const db = await database()
+  await db.exec(await readFile(staffAssignmentsMigration, 'utf8'))
+  await db.exec(await readFile(staffAssignmentRevocationMigration, 'utf8'))
   return db
 }
 
@@ -964,7 +969,7 @@ test('directorio administrativo exige rol y filtra sin devolver correos', async 
 
 
 test('revocar la última asignación y reemplazar un profesional retira el acceso del empleado anterior', async t => {
-  const db = await database()
+  const db = await staffAssignmentDatabase()
   t.after(() => db.close())
   const ids = await seed(db)
   const employeeA = '10000000-0000-4000-8000-000000000003'
@@ -1019,11 +1024,11 @@ test('revocar la última asignación y reemplazar un profesional retira el acces
     (await db.query('select turnly_private.can_access_business($1) as allowed', [ids.negocio])).rows[0].allowed,
     true,
   )
+  await resetRole()
   assert.equal(
     (await db.query('select count(*)::int as total from turnly_private.staff_assignment where user_id=$1', [employeeA])).rows[0].total,
     1,
   )
-  await resetRole()
 
   // Removing the final assignment must remove only the staff role.
   await actAs(ids.owner)

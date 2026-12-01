@@ -238,3 +238,13 @@ No se hizo merge, despliegue, migración, cambio de RLS, escritura en la base ac
 - Corrección del test: `tests/reserva-disponibilidad.test.mjs`, commit `d0b4a4e87d38f4c78e19b3c367e5c281813d0ebf`; no se cambió lógica productiva para satisfacer una expectativa incorrecta. Revalidación de CI posterior pendiente.
 - QA: la corrección de segundos no cero falla cerrado; la selección obsoleta se limpia al cambiar servicio y se vuelve a comprobar en el cliente antes de confirmar. No se ejecutó E2E; no afirmar protección contra peticiones manipuladas o carreras.
 - P0 de lectura pública/RLS, transacciones de reserva y pagos sigue sin aprobar. No se modificaron producción, migraciones, permisos ni secretos.
+
+
+## 2026-12-01 — regresión de revocación de staff
+
+- Rama: `codex/fix-staff-revocation-20261201`, creada desde PR #31 @ `553ff2161397215dd563f0acde0a9357389b3a42`; rama estable `codex/revisar-informes-de-turnos-cancelados` @ `07bd2ee75b16e91a3d31f63b60cf7d8796d614cf` intacta.
+- Migraciones de prueba cargadas por `database()`: `20261129054721_staff_assignments.sql` y `20261201000100_staff_assignment_revocation.sql`.
+- Regresión agregada en `tests/database-security.test.mjs`: dos asignaciones de un mismo empleado, revocación parcial que conserva acceso, revocación final que elimina el rol, reemplazo por otro empleado y conservación del rol owner.
+- Commits de implementación: migración `f30564929bb39ecb411e64b1e44abc8de3942bb6`; test `0cc48cd4fa97e73c4cf64eb8cafc30b2bd639245`.
+- **Estado:** test escrito, todavía no ejecutado en esta rama. La CI previa del HEAD anterior [46274850257](https://github.com/Vale-G/turnos-saas/actions/runs/46274850257) pasó 109 pruebas, pero no incluye esta migración ni esta regresión. Esperar CI del nuevo PR antes de marcarla aprobada.
+- Integración Supabase QA, RLS remoto, Auth real, E2E y Mercado Pago Sandbox siguen bloqueados/no probados.

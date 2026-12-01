@@ -159,3 +159,14 @@ QA independiente: se solicitó una ejecución inmediata después del cambio; el 
 - P1 de doble liquidación: `turnly_apply_booking_payment` todavía debe impedir un segundo ID de pago aprobado para la misma seña/saldo y cubrir creación concurrente de preferencias.
 - P1 de respaldo: `scripts/backup-qa.py` solo comprueba `pg_dump`; faltan preflight de `psql` y `pg_restore`.
 - No fusionar, desplegar ni ejecutar migraciones remotas. Consultar [Seguridad](SECURITY.md), [Base de datos/RLS](DATABASE_AND_RLS.md), [Pagos](PAYMENTS.md), [Pruebas](TESTING.md) y [Roadmap](ROADMAP.md).
+
+
+## Revalidación — 2026-12-01
+
+- PR #32 draft: [fix: revoke staff tenant access after final assignment](https://github.com/Vale-G/turnos-saas/pull/32). Rama `codex/fix-staff-revocation-20261201`, base PR #31 @ `553ff2161397215dd563f0acde0a9357389b3a42`. HEAD probado `ea18f646161ec17bb3cb7d4de9284e4026ebb9b2`.
+- El primer run [46637449691](https://github.com/Vale-G/turnos-saas/actions/runs/46637449691) falló en pruebas por un error del fixture de prueba: la migración de asignaciones se cargaba en todos los tests y duplicaba restricciones/cambiaba permisos esperados. Se aisló la carga en `staffAssignmentDatabase()`; no se relajaron controles.
+- Revalidación [46637839948](https://github.com/Vale-G/turnos-saas/actions/runs/46637839948): cinco jobs `success`; `npm test` 110/110; concurrencia PostgreSQL 17; ESLint; TypeScript/build; HTTP loopback y Chromium.
+- El job informativo de `npm audit` terminó, pero reportó **1 vulnerabilidad crítica**: `cross-spawn@7.0.6` (transitiva de ESLint, dev-only), GHSA-ghv9-86vm-4v8m; hay fix disponible. No se actualizó el lockfile. Siguen advertencias EBADENGINE porque Node 22 ejecuta paquetes que declaran Node >=24.
+- Los Preview Vercel `turnos-saas` y `bookit-global-test` fallaron intencionalmente en `assertPreviewIsolation`: solo se permite la rama candidata de QA. No se cambió la allowlist ni se habilitó un Preview para esta rama.
+- La regresión PGlite valida revocación parcial/final y reemplazo. No limpia roles huérfanos preexistentes ni demuestra concurrencia real de asignaciones; requiere auditoría de solo lectura sobre una restauración privada.
+- Estado global: el P1 de staff tiene una corrección candidata con CI verde; QA remota no aprobada. P1 de doble liquidación, aislamiento Supabase/Auth/E2E y preflight de respaldo siguen abiertos.

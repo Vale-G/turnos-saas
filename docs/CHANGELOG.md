@@ -169,3 +169,13 @@
 - Commits: `f30564929bb39ecb411e64b1e44abc8de3942bb6` (migración), `0cc48cd4fa97e73c4cf64eb8cafc30b2bd639245` (regresión).
 - Pruebas: no ejecutadas localmente; CI del nuevo HEAD pendiente. CI anterior [46274850257](https://github.com/Vale-G/turnos-saas/actions/runs/46274850257) aprobó 109 pruebas y cinco jobs, pero no cubre este cambio.
 - Riesgos pendientes: doble liquidación P1, aislamiento de Preview/Auth/E2E, preflight de respaldo PG17. Sin merge, despliegue ni migraciones remotas.
+
+
+### Revalidación CI — 2026-12-01 — PR #32
+
+- HEAD probado: `ea18f646161ec17bb3cb7d4de9284e4026ebb9b2`, rama `codex/fix-staff-revocation-20261201`, PR #32 draft sobre `codex/turnly-release-qa-gates` @ `553ff2161397215dd563f0acde0a9357389b3a42`.
+- El run inicial [46637449691](https://github.com/Vale-G/turnos-saas/actions/runs/46637449691) falló por contaminación del fixture compartido; se aisló la carga de migraciones en el helper específico del test.
+- El re-run [46637839948](https://github.com/Vale-G/turnos-saas/actions/runs/46637839948) pasó cinco jobs: 110/110 unitarias, concurrencia PostgreSQL 17, ESLint, TypeScript/build, HTTP y Chromium.
+- La auditoría informativa reportó 1 crítica `cross-spawn@7.0.6` vía ESLint (fix disponible); sin cambios de dependencias.
+- Vercel Preview bloqueado por la guardia de aislamiento de rama. No se habilitó ni se desplegó.
+- QA de código focalizado: regresión de revocación aprobada en PGlite; no equivale a aprobación de release. Pendientes: auditoría de roles huérfanos en copia privada, doble liquidación, Supabase/Auth/E2E y respaldo.

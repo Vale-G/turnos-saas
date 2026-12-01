@@ -66,3 +66,24 @@ La migración `20261129054721_staff_assignments.sql` crea `turnly_private.staff_
 - no elimina roles owner/admin.
 
 La migración es aditiva y está pendiente de CI/revisión. Solo se carga en pruebas aisladas; no se aplicó a Supabase QA ni producción. Ver regresión en `tests/database-security.test.mjs`.
+
+
+### Datos legados que requieren auditoría
+
+La migración `20261201000100_staff_assignment_revocation.sql` evita dejar un rol `staff` huérfano en nuevas revocaciones o reemplazos. **No elimina automáticamente** roles huérfanos creados antes de la corrección.
+
+Consulta de solo lectura para ejecutar únicamente sobre una restauración privada compatible, no sobre producción desde este flujo:
+
+```sql
+select ar.user_id, ar.negocio_id
+from public.adminrol ar
+where ar.role = 'staff'
+  and not exists (
+    select 1
+    from turnly_private.staff_assignment a
+    where a.user_id = ar.user_id
+      and a.negocio_id = ar.negocio_id
+  );
+```
+
+Revisar los resultados y su historial antes de diseñar cualquier limpieza. La prueba PGlite de PR #32 pasó en CI, pero no prueba datos legados ni concurrencia de asignaciones en Supabase real.

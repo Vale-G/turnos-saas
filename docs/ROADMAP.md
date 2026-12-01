@@ -62,3 +62,12 @@ No avanzar a nuevas funciones ni cerrar el sprint como validado mientras sigan a
 5. **Runtime CI:** resolver la advertencia de dependencias que requieren Node >=24 frente al runner Node 22 mediante cambio controlado y compatible con Vercel.
 
 La CI del HEAD previo [46274850257](https://github.com/Vale-G/turnos-saas/actions/runs/46274850257) pasó; no sustituye estas puertas ni la QA independiente.
+
+
+## Seguimiento de puertas — 2026-12-01
+
+- P1 de revocación de staff: corrección candidata en PR #32; [CI 46637839948](https://github.com/Vale-G/turnos-saas/actions/runs/46637839948) pasó 110/110 pruebas y cinco jobs. Pendiente re-QA independiente sobre el HEAD final y auditoría de roles huérfanos en restauración privada.
+- P1 de pagos: sigue abierto el rechazo de un segundo ID para la misma seña/saldo; no se cambió.
+- P0 Preview/Auth: Vercel bloqueó PR #32 por `assertPreviewIsolation`, como corresponde a una rama no autorizada. No retirar la guardia; se necesita validar en la rama candidata con configuración Supabase QA confirmada.
+- Dependencias: `npm audit` detectó 1 crítica `cross-spawn@7.0.6` (dev transitiva de ESLint; fix disponible). No actualizar a ciegas.
+- Runtime CI: Node 22 sigue generando EBADENGINE para paquetes que requieren Node >=24.

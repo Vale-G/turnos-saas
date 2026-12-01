@@ -49,3 +49,16 @@ No considerar el riesgo contenido hasta demostrar, con evidencia reproducible, q
 - Build aprobado; tests 5/5 aprobados; lint fallido con 27 errores/15 warnings.
 - Los jobs informativos de baseline y auditoría se omitieron por ser un evento push. El último baseline/audit de PR es run [40779968499](https://github.com/Vale-G/turnos-saas/actions/runs/40779968499): base 37 errores/15 warnings; 20 vulnerabilidades.
 - No se cierra la puerta P0 ni se declara QA aprobado.
+
+
+## Puertas vigentes — 2026-12-01
+
+No avanzar a nuevas funciones ni cerrar el sprint como validado mientras sigan abiertas estas condiciones:
+
+1. **P0 — Preview y datos:** acreditar que el Preview de PR #31 usa exclusivamente Supabase QA compatible; después validar Auth y flujos E2E con datos ficticios.
+2. **P1 — empleados:** corregir revocación/reemplazo de asignaciones y demostrar que la cuenta anterior pierde lecturas del tenant. La migración candidata está en `codex/fix-staff-revocation-20261201`; CI/QA pendientes.
+3. **P1 — pagos:** impedir dos IDs de pago aprobados para la misma seña/saldo y probar preferencias concurrentes.
+4. **P1 operativo — respaldo:** validar `pg_dump`, `psql` y `pg_restore` en PostgreSQL 17 y demostrar restauración real sobre copia privada.
+5. **Runtime CI:** resolver la advertencia de dependencias que requieren Node >=24 frente al runner Node 22 mediante cambio controlado y compatible con Vercel.
+
+La CI del HEAD previo [46274850257](https://github.com/Vale-G/turnos-saas/actions/runs/46274850257) pasó; no sustituye estas puertas ni la QA independiente.

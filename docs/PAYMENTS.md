@@ -26,3 +26,15 @@
 - Probar con sandbox/mocks: aprobado, rechazado, importe incorrecto, moneda incorrecta, referencia inválida, firma incorrecta y duplicados.
 
 No se enviaron pagos reales ni se modificaron credenciales.
+
+
+## Hallazgo QA de doble liquidación — 2026-11-30
+
+La revisión de PR #31 encontró que `public.turnly_apply_booking_payment` deduplica por `p_event_key`, pero no impide necesariamente que IDs de pago distintos liquiden el mismo concepto del turno.
+
+- Para `p_kind='sena'`, la función puede volver a aceptar el importe de `monto_sena` aunque `sena_pagada` ya sea true.
+- Para `p_kind='full'`, no hay una protección completa contra un segundo ID una vez aplicado `saldo_mp`.
+- El bloqueo de fila serializa las llamadas, pero no reemplaza una restricción de unicidad por turno/concepto/pago.
+- La prueba existente cubre replay del mismo event key/payment ID, no dos IDs distintos ni dos preferencias concurrentes.
+
+**Pendiente P1:** definir un registro de pagos por turno y concepto que permita la transición del mismo ID (pending → approved) y rechace una segunda liquidación distinta; cubrir dos IDs y creación concurrente de preferencias con PostgreSQL 17. No se modificó la lógica de pagos en la corrección de revocación de staff. No ejecutar pagos reales ni habilitar Sandbox sin autorización.

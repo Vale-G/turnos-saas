@@ -8,7 +8,7 @@ Leer este archivo primero y después solo los documentos necesarios. No inferir 
 - Rama estable de producción confirmada en GitHub el 2026-12-02: `codex/revisar-informes-de-turnos-cancelados` @ `07bd2ee75b16e91a3d31f63b60cf7d8796d614cf`; se mantuvo intacta.
 - Último deployment de producción disponible en el historial consultado de Vercel: `READY`, commit `bc234fb0b8c981935602168ca0b6982d24d0956f` (registro creado el `2026-07-01`). No coincide con la punta de la rama estable; no asumir que los commits posteriores estén desplegados.
 - PR #10 (borrador): plan de contención P0, rama `codex/auditoria-turnly-2026-10-26`. Solo documentación.
-- PR #11 (borrador, abierto y sin merge): rama `codex/ci-automatico-lint-build`, base `07bd2ee75b16e91a3d31f63b60cf7d8796d614cf`, head verificado `88d146a80c7bcef89632bae2e00539ddea458a3b`.
+- PR #11 (borrador, abierto y sin merge): rama `codex/ci-automatico-lint-build`, base `07bd2ee75b16e91a3d31f63b60cf7d8796d614cf`, head verificado `9013bf0c95fdbf340f424a94e51a5e3ad0add18a`; run 42607962688 mantiene ESLint fallido (26 errores/15 warnings; baseline 37/15).
 - No fusionar, desplegar a producción ni modificar la rama estable sin aprobación explícita. Los deployments de preview no prueban flujos funcionales.
 
 ## Qué es el proyecto
@@ -180,3 +180,14 @@ QA independiente: se solicitó una ejecución inmediata después del cambio; el 
 - Vercel: el Preview del HEAD #32 termina en ERROR; la protección assertPreviewIsolation debe permanecer. Producción sigue registrada READY en bc234fb, sin deployment nuevo realizado.
 - Rama de seguimiento creada desde el HEAD de PR #32: codex/qa-staff-rls-concurrency-20261202. Añade regresión SELECT para negocio, servicio, staff, turno y concurrencia PG17 de dos revocaciones finales. CI y re-QA pendientes.
 - P0 de aislamiento Supabase/Auth/E2E, P1 de doble liquidación y P1 de restauración PG17 siguen abiertos. No iniciar Día 11 ni fusionar/desplegar.
+
+
+## Estado verificado — 2026-12-02 (actualización posterior al QA)
+
+- PR #33, borrador: https://github.com/Vale-G/turnos-saas/pull/33. Rama codex/qa-staff-rls-concurrency-20261202 @ a0c4d30e6a1e904f2c941403472dea494f9e9ad1, base codex/fix-staff-revocation-20261201 @ 0d67c9beec62fe918ea2e26a1747d9a64dd622f3.
+- CI run 46872793353: cinco jobs success; 110/110 pruebas unitarias, ESLint, Next build, HTTP loopback, Chromium y PostgreSQL 17. El log contiene “Native staff revocation concurrency PASS”. Baseline ESLint sobre 0d67c9 también aprobó.
+- npm audit informativo: 2 vulnerabilidades (1 high, 1 critical); high en minimatch (GHSA-cf2h-pxjq-68xw) y critical en cross-spawn (GHSA-ghv9-86vm-4v8m). No se actualizaron dependencias. Node 22.23.5 genera EBADENGINE para paquetes que requieren >=24.
+- Vercel Preview de ambos proyectos falla intencionalmente en lib/preview-isolation.ts:38: “Preview requiere la rama Git candidata de QA.” No retirar esta protección.
+- Supabase, solo metadatos: el ref registrado como producción akpwhsizquuhhlwincqs figura INACTIVE. Tunero 2 (hwrlimcunbenxsvfbklr) está ACTIVE_HEALTHY, tiene RLS en las tablas Turnly, pero también datos (1 negocio, 1 servicio, 1 staff, 2 turnos), tablas legacy plurales y un ledger de 11 migraciones que no incluye las migraciones posteriores del repo, incluida staff_assignments/staff_assignment_revocation. No usar para escrituras ni E2E hasta confirmar que es descartable y reconciliar migraciones.
+- El otro proyecto Supabase activo consultado contiene tablas de OmniFix, no de Turnly. No se identificó un sandbox Turnly limpio, vacío y completamente migrado.
+- Resultado: cobertura local/CI de la corrección de staff aprobada; comportamiento remoto Auth/RLS y release siguen NO aprobados. P0 Supabase/Preview/E2E, P1 doble liquidación y P1 restauración continúan abiertos. No iniciar Día 11.

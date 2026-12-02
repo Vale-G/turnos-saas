@@ -268,3 +268,15 @@ No se hizo merge, despliegue, migración, cambio de RLS, escritura en la base ac
 - tests/native-concurrency.sh aplica la migración 20261201000100_staff_assignment_revocation.sql en PostgreSQL 17 local de CI y ejecuta dos revocaciones finales simultáneas para una misma identidad. Comprueba que no queden asignaciones, rol staff ni acceso al negocio.
 - Validación: pendiente de GitHub Actions para esta rama. No se ejecutó una base remota ni se usaron credenciales reales. El resultado esperado se considera no probado hasta leer el run del nuevo commit.
 - Límite: PGlite y PostgreSQL 17 sintético no sustituyen Supabase Auth/RLS remoto ni la auditoría de roles huérfanos legados en una restauración privada.
+
+
+## Resultado confirmado — PR #33 — 2026-12-02
+
+- Rama codex/qa-staff-rls-concurrency-20261202, commit a0c4d30e6a1e904f2c941403472dea494f9e9ad1, PR #33 draft.
+- GitHub Actions [run 46872793353](https://github.com/Vale-G/turnos-saas/actions/runs/46872793353): cinco jobs success. Pruebas unitarias 110/110; ESLint aprobado; Next build aprobado; HTTP loopback y Chromium aprobados; PostgreSQL 17 aprobado.
+- Evidencia específica del nuevo caso: “Native staff revocation concurrency PASS: final role and tenant access removed”. La prueba PGlite amplía SELECT directo bajo authenticated sobre negocio, servicio, staff y turno tras revocación parcial/final/reemplazo.
+- Baseline ESLint ejecutado sobre el SHA base exacto 0d67c9beec62fe918ea2e26a1747d9a64dd622f3: aprobado.
+- npm audit es informativo y encontró 2 vulnerabilidades (1 high, 1 critical): minimatch GHSA-cf2h-pxjq-68xw y cross-spawn GHSA-ghv9-86vm-4v8m. No se ejecutó fix ni actualización. CI usa Node 22.23.5; @humanfs/core, @humanfs/node y @humanfs/types declaran >=24 y generan EBADENGINE.
+- Vercel Preview de los dos proyectos falló por la guardia fail-closed de lib/preview-isolation.ts:38, que exige la rama candidata autorizada. No es un fallo de los tests de staff; tampoco se debe desactivar la guardia.
+- QA de esta ampliación de pruebas: APROBADO en CI sintética. QA de Supabase Auth/RLS remoto, datos legados y release: BLOQUEADO/NO PROBADO.
+- Supabase read-only: el proyecto Turnos 2 contiene 1 negocio, 1 servicio, 1 staff y 2 turnos; el ledger lista 11 migraciones hasta 20261118143016 y no incluye las migraciones posteriores del repo. No se usó para pruebas ni escrituras. Ver DATABASE_AND_RLS.md.

@@ -98,3 +98,12 @@ La revisión QA del 01/12 detectó que la prueba anterior no consultaba las tabl
 - después de retirar la última asignación o reemplazar al empleado, las consultas de tenant del usuario anterior deben devolver cero filas.
 
 La prueba concurrente de PostgreSQL 17 en tests/native-concurrency.sh ejecuta dos revocaciones finales simultáneas y verifica que no quede ni el rol adminrol.staff ni can_access_business=true. CI de esta ampliación pendiente; no es evidencia de Supabase remoto ni de datos legados.
+
+
+## Auditoría de entorno Supabase — 2026-12-02 (solo metadatos)
+
+- Proyecto ref registrado como producción: akpwhsizquuhhlwincqs, estado INACTIVE. No se intentó reactivar ni consultar datos.
+- Tunero 2, ref hwrlimcunbenxsvfbklr: ACTIVE_HEALTHY, PostgreSQL 17. Tiene RLS habilitado en negocio, servicio, staff, turno y adminrol; conteos de metadatos: negocio 1, servicio 1, staff 1, turno 2. No se leyeron filas ni secretos.
+- También conserva las tablas legacy negocios, turnos, perfiles y lista_negra. El historial de migraciones tiene 11 entradas hasta 20261118143016; no registra varias migraciones posteriores presentes en el repo, entre ellas owner_operations, owner_insights, atomic_onboarding, commercial_subscriptions, qa_security_gates, booking_cash_permissions, staff_assignments y staff_assignment_revocation. Algunos nombres coinciden con migraciones tempranas pero los IDs de versión difieren.
+- El otro proyecto activo consultado contiene tablas de OmniFix (workshops, devices, repair_orders, etc.), no es QA de Turnly.
+- Conclusión: Tunero 2 podría ser un entorno de pruebas previo, pero no se confirmó que sus filas sean sintéticas ni que su esquema/ledger esté sincronizado. No ejecutar migraciones, escrituras, pagos ni E2E allí. Hace falta designar un proyecto QA vacío/descartable y reconciliar el historial con el repo antes de probar RLS remoto.

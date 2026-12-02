@@ -188,3 +188,14 @@
 - tests/native-concurrency.sh: se carga la migración de revocación y se ensayan dos revocaciones finales simultáneas sobre PostgreSQL 17 sintético.
 - Documentación actualizada: TESTING.md, DATABASE_AND_RLS.md, SECURITY.md, ROADMAP.md y AI_CONTEXT.md.
 - Pruebas: pendientes de ejecutar en GitHub Actions para el nuevo commit. No hubo escrituras remotas, migraciones en Supabase, merge ni deploy.
+
+
+## 2026-12-02 — resultado de CI y auditoría read-only de Supabase
+
+- PR #33: rama codex/qa-staff-rls-concurrency-20261202, commit de pruebas a0c4d30e6a1e904f2c941403472dea494f9e9ad1; base PR #32 @ 0d67c9beec62fe918ea2e26a1747d9a64dd622f3.
+- GitHub Actions run 46872793353: cinco jobs success, 110/110 unitarias, lint, build, HTTP, Chromium y concurrencia PG17 aprobados. Baseline ESLint del SHA base aprobado.
+- QA independiente de la ampliación de pruebas: aprobado en entorno sintético. No equivale a QA remoto de Supabase/Auth/RLS.
+- Vercel Preview falló en assertPreviewIsolation para ambas integraciones, como protección fail-closed de rama candidata.
+- Auditoría Supabase de solo metadatos: Tunero 2 está activo pero tiene datos y ledger incompleto respecto del repo; el ref registrado como producción está INACTIVE; el otro proyecto activo corresponde a OmniFix. Sin escrituras ni lecturas de datos.
+- npm audit: 1 high (minimatch) y 1 critical (cross-spawn); no se actualizaron dependencias. Se observan EBADENGINE en CI Node 22 frente a paquetes que requieren Node >=24.
+- Sin merge, deploy, migraciones remotas ni cambios de secretos.

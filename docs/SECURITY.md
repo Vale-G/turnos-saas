@@ -70,3 +70,10 @@ Los Preview Vercel de la rama de corrección fallaron por la protección `assert
 ## Revisión de acceso de staff — 2026-12-02
 
 La corrección candidata de revocación requiere demostrar no solo que desaparece adminrol.staff, sino que las políticas RLS dejan de devolver filas. Se amplían pruebas sintéticas sobre negocio, servicio, staff y turno, además de dos revocaciones concurrentes en PostgreSQL 17. Hasta que CI y QA independiente revisen el nuevo HEAD, el control se considera pendiente. No se aplicó la migración a Supabase ni se alteraron permisos remotos.
+
+
+## Entorno remoto de QA — 2026-12-02
+
+La consulta de solo metadatos detectó que el proyecto Turnos 2 está activo y tiene RLS habilitado en las tablas Turnly, pero no es un sandbox vacío: los conteos muestran 1 negocio, 1 servicio, 1 staff y 2 turnos. No se leyeron filas ni valores de mp_access_token. El ledger contiene 11 migraciones y no refleja varias migraciones posteriores del repo, incluida la corrección de revocación de staff. No usarlo para escrituras o pruebas E2E hasta confirmar que los datos son descartables y reconciliar el esquema.
+
+El ref registrado como producción figura INACTIVE; no se intentó reactivar. El otro proyecto activo conectado pertenece a OmniFix. No hay todavía un entorno Turnly remoto limpio, completamente migrado y autorizado para probar anon/propietario A/propietario B.

@@ -82,3 +82,12 @@ La CI del HEAD previo [46274850257](https://github.com/Vale-G/turnos-saas/action
 - P1 respaldo: falta preflight real de pg_dump, psql y pg_restore y restauración verificada en copia privada.
 - Runtime/dependencias: CI del HEAD anterior pasó, pero se reportó una vulnerabilidad crítica transitiva en cross-spawn y advertencias EBADENGINE (Node 22 frente a paquetes que declaran >=24). Sin actualización automática.
 - No iniciar funciones del Día 11 ni declarar GO de release hasta cerrar P0/P1 y completar QA remota aislada.
+
+
+## Actualización de entorno y QA — 2026-12-02
+
+- P1 staff: la cobertura añadida en PR #33 pasó CI sintética (110/110, lint, build, HTTP, Chromium y PG17; run 46872793353). El test concurrente confirma que dos revocaciones finales no dejan rol staff ni acceso al negocio. Falta re-QA remoto; no es aprobación de release.
+- Supabase: no hay un sandbox Turnly limpio y completamente migrado verificado. Tunero 2 tiene las tablas principales con RLS, pero contiene 1 negocio, 1 servicio, 1 staff y 2 turnos; mantiene tablas legacy y su historial no incluye las migraciones posteriores del repo. Tratarlo como data-bearing y no ejecutar escrituras, migraciones ni E2E. El ref registrado como producción figura INACTIVE. El proyecto secundario activo es de OmniFix.
+- Vercel: ambos Preview del PR #33 fallan en assertPreviewIsolation porque la rama no está autorizada como candidata. Mantener fail-closed; la autorización de rama y la designación de Supabase QA requieren intervención del PM.
+- P1 pagos: doble liquidación y preferencias concurrentes siguen abiertas. P1 backup: falta preflight/restauración PG17 en copia privada.
+- No iniciar Día 11 hasta cerrar P0/P1 y conseguir un entorno remoto aislado y autorizado.

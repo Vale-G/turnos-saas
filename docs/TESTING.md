@@ -259,3 +259,12 @@ No se hizo merge, despliegue, migración, cambio de RLS, escritura en la base ac
 - Advertencias: `@humanfs/core`, `@humanfs/node` y `@humanfs/types` requieren Node >=24, mientras CI usa Node 22. No bloqueó este run.
 - Vercel Preview de PR #32 no está disponible: ambos proyectos fallaron en `assertPreviewIsolation` porque la rama de corrección no es la rama candidata autorizada. No se debe quitar esta protección.
 - Alcance no probado: Supabase QA/Auth real, RLS remoto, concurrencia de asignaciones sobre PostgreSQL real, E2E de gestión de staff y Mercado Pago Sandbox.
+
+
+## 2026-12-02 — regresión RLS y concurrencia de revocación de staff
+
+- Hallazgo que se cierra parcialmente: la prueba PGlite anterior verificaba can_access_business() y la eliminación de adminrol, pero no consultaba directamente las cuatro tablas de tenant bajo authenticated.
+- tests/database-security.test.mjs ahora prepara reservas sintéticas para dos profesionales y comprueba SELECT en negocio, servicio, staff y turno: acceso con dos asignaciones, acceso limitado tras revocación parcial y cero filas tras revocación final/reemplazo.
+- tests/native-concurrency.sh aplica la migración 20261201000100_staff_assignment_revocation.sql en PostgreSQL 17 local de CI y ejecuta dos revocaciones finales simultáneas para una misma identidad. Comprueba que no queden asignaciones, rol staff ni acceso al negocio.
+- Validación: pendiente de GitHub Actions para esta rama. No se ejecutó una base remota ni se usaron credenciales reales. El resultado esperado se considera no probado hasta leer el run del nuevo commit.
+- Límite: PGlite y PostgreSQL 17 sintético no sustituyen Supabase Auth/RLS remoto ni la auditoría de roles huérfanos legados en una restauración privada.

@@ -179,3 +179,12 @@
 - La auditoría informativa reportó 1 crítica `cross-spawn@7.0.6` vía ESLint (fix disponible); sin cambios de dependencias.
 - Vercel Preview bloqueado por la guardia de aislamiento de rama. No se habilitó ni se desplegó.
 - QA de código focalizado: regresión de revocación aprobada en PGlite; no equivale a aprobación de release. Pendientes: auditoría de roles huérfanos en copia privada, doble liquidación, Supabase/Auth/E2E y respaldo.
+
+
+## 2026-12-02 — cobertura RLS y concurrencia de revocación staff
+
+- Rama codex/qa-staff-rls-concurrency-20261202, creada desde 0d67c9beec62fe918ea2e26a1747d9a64dd622f3 (HEAD de PR #32); la rama estable codex/revisar-informes-de-turnos-cancelados @ 07bd2ee75b16e91a3d31f63b60cf7d8796d614cf no se modificó.
+- tests/database-security.test.mjs: se agregan SELECT RLS directos para negocio, servicio, staff y turnos antes/después de revocación parcial, final y reemplazo.
+- tests/native-concurrency.sh: se carga la migración de revocación y se ensayan dos revocaciones finales simultáneas sobre PostgreSQL 17 sintético.
+- Documentación actualizada: TESTING.md, DATABASE_AND_RLS.md, SECURITY.md, ROADMAP.md y AI_CONTEXT.md.
+- Pruebas: pendientes de ejecutar en GitHub Actions para el nuevo commit. No hubo escrituras remotas, migraciones en Supabase, merge ni deploy.

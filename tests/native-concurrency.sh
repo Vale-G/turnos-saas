@@ -26,6 +26,7 @@ for migration in supabase/migrations/202611*.sql; do
   [[ "$migration" == *legacy_sandbox_surface_lockdown.sql ]] && continue
   psql "$TURNLY_TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f "$migration"
 done
+psql "$TURNLY_TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261201000100_staff_assignment_revocation.sql
 
 qa_date="$(date -u -d '+2 days' +%F)"
 psql "$TURNLY_TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -v qa_date="$qa_date" <<'SQL'
@@ -65,6 +66,68 @@ count="$(psql "$TURNLY_TEST_DATABASE_URL" -Atc "select count(*) from public.turn
 [[ "$count" = "1" ]] || { echo "Expected one persisted booking, got $count" >&2; exit 1; }
 
 echo "Native concurrency PASS: one of two simultaneous requests persisted"
+
+# Two final staff revocations for the same employee must serialize by identity.
+psql "$TURNLY_TEST_DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
+insert into auth.users(id,email,email_confirmed_at) values
+  ('10000000-0000-4000-8000-000000000003','owner-staff@example.test',now()),
+  ('10000000-0000-4000-8000-000000000004','staff-concurrency@example.test',now());
+insert into public.negocio(id,owner_id,nombre,slug)
+values ('20000000-0000-4000-8000-000000000003',
+  '10000000-0000-4000-8000-000000000003','QA revocación staff','qa-staff-revocation');
+insert into public.staff(id,negocio_id,nombre) values
+  ('40000000-0000-4000-8000-000000000002','20000000-0000-4000-8000-000000000003','Staff A'),
+  ('40000000-0000-4000-8000-000000000003','20000000-0000-4000-8000-000000000003','Staff B');
+select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000003',false);
+select public.turnly_set_staff_assignment(
+  '20000000-0000-4000-8000-000000000003',
+  '40000000-0000-4000-8000-000000000002',
+  'staff-concurrency@example.test');
+select public.turnly_set_staff_assignment(
+  '20000000-0000-4000-8000-000000000003',
+  '40000000-0000-4000-8000-000000000003',
+  'staff-concurrency@example.test');
+select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000004',false);
+select public.turnly_accept_staff_assignment('40000000-0000-4000-8000-000000000002');
+select public.turnly_accept_staff_assignment('40000000-0000-4000-8000-000000000003');
+SQL
+
+set +e
+psql "$TURNLY_TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -c "
+  begin;
+  select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000003',false);
+  select public.turnly_set_staff_assignment(
+    '20000000-0000-4000-8000-000000000003',
+    '40000000-0000-4000-8000-000000000002', null);
+  select pg_sleep(0.5);
+  commit" >/tmp/turnly-staff-revoke-a.log 2>&1 &
+staff_revoke_a=$!
+psql "$TURNLY_TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -c "
+  begin;
+  select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000003',false);
+  select public.turnly_set_staff_assignment(
+    '20000000-0000-4000-8000-000000000003',
+    '40000000-0000-4000-8000-000000000003', null);
+  select pg_sleep(0.5);
+  commit" >/tmp/turnly-staff-revoke-b.log 2>&1 &
+staff_revoke_b=$!
+status_a=0; status_b=0
+wait "$staff_revoke_a" || status_a=$?
+wait "$staff_revoke_b" || status_b=$?
+set -e
+if [[ "$status_a" -ne 0 || "$status_b" -ne 0 ]]; then
+  cat /tmp/turnly-staff-revoke-{a,b}.log >&2
+  exit 1
+fi
+staff_role_count="$(psql "$TURNLY_TEST_DATABASE_URL" -Atc "select count(*) from public.adminrol where user_id='10000000-0000-4000-8000-000000000004' and negocio_id='20000000-0000-4000-8000-000000000003' and role='staff'")"
+staff_assignment_count="$(psql "$TURNLY_TEST_DATABASE_URL" -Atc "select count(*) from turnly_private.staff_assignment where user_id='10000000-0000-4000-8000-000000000004' and negocio_id='20000000-0000-4000-8000-000000000003'")"
+staff_business_access="$(psql "$TURNLY_TEST_DATABASE_URL" -Atc "select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000004',false); select turnly_private.can_access_business('20000000-0000-4000-8000-000000000003')" | tail -n 1)"
+if [[ "$staff_role_count" != "0" || "$staff_assignment_count" != "0" || "$staff_business_access" != "f" ]]; then
+  echo "Concurrent staff revocation left tenant access behind" >&2
+  echo "adminrol=$staff_role_count assignments=$staff_assignment_count can_access_business=$staff_business_access" >&2
+  exit 1
+fi
+echo "Native staff revocation concurrency PASS: final role and tenant access removed"
 
 # The trial starts with one professional. Add three so both writers compete for the fifth.
 psql "$TURNLY_TEST_DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'

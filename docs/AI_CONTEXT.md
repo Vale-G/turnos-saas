@@ -5,15 +5,15 @@ Leer este archivo primero y después solo los documentos necesarios. No inferir 
 ## Fuente de verdad y ramas
 
 - Repositorio: [Vale-G/turnos-saas](https://github.com/Vale-G/turnos-saas).
-- Rama de referencia para cambios: `codex/revisar-informes-de-turnos-cancelados`; base observada en los PR activos: `07bd2ee75b16e91a3d31f63b60cf7d8796d614cf`.
-- Verificación Vercel del 2026-10-29: el deployment listado como producción más reciente en la rama estable está `READY` en commit `bc234fb0b8c981935602168ca0b6982d24d0956f`; la punta de la rama estable es `07bd2ee75b16e91a3d31f63b60cf7d8796d614cf`. No coinciden; no asumir que los tres commits posteriores estén desplegados.
+- Rama estable de producción confirmada en GitHub el 2026-12-02: `codex/revisar-informes-de-turnos-cancelados` @ `07bd2ee75b16e91a3d31f63b60cf7d8796d614cf`; se mantuvo intacta.
+- Último deployment de producción disponible en el historial consultado de Vercel: `READY`, commit `bc234fb0b8c981935602168ca0b6982d24d0956f` (registro creado el `2026-07-01`). No coincide con la punta de la rama estable; no asumir que los commits posteriores estén desplegados.
 - PR #10 (borrador): plan de contención P0, rama `codex/auditoria-turnly-2026-10-26`. Solo documentación.
 - PR #11 (borrador, abierto y sin merge): rama `codex/ci-automatico-lint-build`, base `07bd2ee75b16e91a3d31f63b60cf7d8796d614cf`, head verificado `88d146a80c7bcef89632bae2e00539ddea458a3b`.
 - No fusionar, desplegar a producción ni modificar la rama estable sin aprobación explícita. Los deployments de preview no prueban flujos funcionales.
 
 ## Qué es el proyecto
 
-Aplicación web Next.js con App Router, React, Supabase y rutas de API para reservas, checkout, señas, suscripciones y notificaciones. Confirmar el comportamiento en código antes de cambiarlo; el README todavía es la plantilla de Next.js.
+Aplicación web Next.js con App Router, React, Supabase y rutas de API para reservas, checkout, señas, suscripciones y notificaciones. Confirmar el comportamiento en código antes de cambiarlo; README.md ya contiene una guía específica de Turnly y sus controles.
 
 ## Lectura recomendada
 
@@ -170,3 +170,13 @@ QA independiente: se solicitó una ejecución inmediata después del cambio; el 
 - Los Preview Vercel `turnos-saas` y `bookit-global-test` fallaron intencionalmente en `assertPreviewIsolation`: solo se permite la rama candidata de QA. No se cambió la allowlist ni se habilitó un Preview para esta rama.
 - La regresión PGlite valida revocación parcial/final y reemplazo. No limpia roles huérfanos preexistentes ni demuestra concurrencia real de asignaciones; requiere auditoría de solo lectura sobre una restauración privada.
 - Estado global: el P1 de staff tiene una corrección candidata con CI verde; QA remota no aprobada. P1 de doble liquidación, aislamiento Supabase/Auth/E2E y preflight de respaldo siguen abiertos.
+
+
+## Seguimiento más reciente — 2026-12-02
+
+- PR #32 sigue abierto y en borrador: rama codex/fix-staff-revocation-20261201 @ 0d67c9beec62fe918ea2e26a1747d9a64dd622f3, base codex/turnly-release-qa-gates @ 553ff2161397215dd563f0acde0a9357389b3a42.
+- CI del HEAD #32: run 46638521152, cinco jobs success; 110/110 unitarias, lint, TypeScript/build, HTTP loopback y Chromium aprobados. El audit informativo reportó una crítica cross-spawn@7.0.6; CI Node 22 mantiene advertencias EBADENGINE para paquetes que declaran Node >=24.
+- QA independiente encontró dos huecos concretos en el cambio de staff: SELECT RLS directo después de revocación y concurrencia de revocaciones simultáneas. No considerarlo aprobado por el test anterior.
+- Vercel: el Preview del HEAD #32 termina en ERROR; la protección assertPreviewIsolation debe permanecer. Producción sigue registrada READY en bc234fb, sin deployment nuevo realizado.
+- Rama de seguimiento creada desde el HEAD de PR #32: codex/qa-staff-rls-concurrency-20261202. Añade regresión SELECT para negocio, servicio, staff, turno y concurrencia PG17 de dos revocaciones finales. CI y re-QA pendientes.
+- P0 de aislamiento Supabase/Auth/E2E, P1 de doble liquidación y P1 de restauración PG17 siguen abiertos. No iniciar Día 11 ni fusionar/desplegar.

@@ -988,11 +988,31 @@ test('revocar la última asignación y reemplazar un profesional retira el acces
     "insert into public.adminrol(user_id,role,negocio_id) values ($1,'owner',$2)",
     [ids.owner, ids.negocio],
   )
+  const firstBooking = (await book(db, ids, '10:00')).rows[0].turno_id
+  const secondBooking = (await book(db, { ...ids, staff: secondStaff }, '12:00')).rows[0].turno_id
 
   const actAs = async user => db.exec(
     `set role authenticated; set request.jwt.claim.sub='${user}'`,
   )
   const resetRole = async () => db.exec('reset role')
+  const tenantVisibility = async () => {
+    const idsFrom = async table =>
+      (await db.query('select id from public.' + table + ' order by id')).rows.map(row => row.id)
+    return {
+      negocio: await idsFrom('negocio'),
+      servicio: await idsFrom('servicio'),
+      staff: await idsFrom('staff'),
+      turno: await idsFrom('turno'),
+    }
+  }
+  const assertTenantVisibility = async (user, expected) => {
+    await actAs(user)
+    const actual = await tenantVisibility()
+    await resetRole()
+    assert.deepEqual(actual, expected)
+  }
+  const allStaff = [ids.staff, secondStaff].sort()
+  const noTenantRows = { negocio: [], servicio: [], staff: [], turno: [] }
 
   // The same employee can operate two professionals in the same business.
   await actAs(ids.owner)
@@ -1010,6 +1030,12 @@ test('revocar la última asignación y reemplazar un profesional retira el acces
   await db.query('select public.turnly_accept_staff_assignment($1)', [ids.staff])
   await db.query('select public.turnly_accept_staff_assignment($1)', [secondStaff])
   await resetRole()
+  await assertTenantVisibility(employeeA, {
+    negocio: [ids.negocio],
+    servicio: [ids.servicio],
+    staff: allStaff,
+    turno: [firstBooking, secondBooking].sort(),
+  })
 
   // Removing one of two assignments must preserve the employee's tenant role.
   await actAs(ids.owner)
@@ -1018,6 +1044,12 @@ test('revocar la última asignación y reemplazar un profesional retira el acces
     [ids.negocio, ids.staff],
   )
   await resetRole()
+  await assertTenantVisibility(employeeA, {
+    negocio: [ids.negocio],
+    servicio: [ids.servicio],
+    staff: allStaff,
+    turno: [secondBooking],
+  })
 
   await actAs(employeeA)
   assert.equal(
@@ -1037,6 +1069,7 @@ test('revocar la última asignación y reemplazar un profesional retira el acces
     [ids.negocio, secondStaff],
   )
   await resetRole()
+  await assertTenantVisibility(employeeA, noTenantRows)
 
   await actAs(employeeA)
   assert.equal(
@@ -1073,6 +1106,12 @@ test('revocar la última asignación y reemplazar un profesional retira el acces
     true,
   )
   await resetRole()
+  await assertTenantVisibility(employeeB, {
+    negocio: [ids.negocio],
+    servicio: [ids.servicio],
+    staff: allStaff,
+    turno: [firstBooking],
+  })
 
   await actAs(employeeA)
   assert.equal(
@@ -1084,6 +1123,7 @@ test('revocar la última asignación y reemplazar un profesional retira el acces
     0,
   )
   await resetRole()
+  await assertTenantVisibility(employeeA, noTenantRows)
 
   await actAs(ids.owner)
   assert.equal(

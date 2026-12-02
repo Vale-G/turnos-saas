@@ -65,3 +65,8 @@ La regresión añadida en PR #32 pasó en GitHub Actions [46637839948](https://g
 **Límite importante:** la migración nueva corrige revocaciones/reemplazos futuros. No ejecuta limpieza masiva de filas `adminrol` staff que ya pudieran haber quedado huérfanas por versiones anteriores. Antes de autorizar una migración remota, auditar esas filas en una restauración privada y revisar cada caso; no borrarlas automáticamente en producción.
 
 Los Preview Vercel de la rama de corrección fallaron por la protección `assertPreviewIsolation`, que exige la rama candidata de QA. La protección se mantuvo. Sigue abierto el P1 de doble liquidación y no se probó Supabase Auth/RLS remoto.
+
+
+## Revisión de acceso de staff — 2026-12-02
+
+La corrección candidata de revocación requiere demostrar no solo que desaparece adminrol.staff, sino que las políticas RLS dejan de devolver filas. Se amplían pruebas sintéticas sobre negocio, servicio, staff y turno, además de dos revocaciones concurrentes en PostgreSQL 17. Hasta que CI y QA independiente revisen el nuevo HEAD, el control se considera pendiente. No se aplicó la migración a Supabase ni se alteraron permisos remotos.

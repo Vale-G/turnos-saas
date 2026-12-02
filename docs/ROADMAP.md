@@ -71,3 +71,14 @@ La CI del HEAD previo [46274850257](https://github.com/Vale-G/turnos-saas/action
 - P0 Preview/Auth: Vercel bloqueó PR #32 por `assertPreviewIsolation`, como corresponde a una rama no autorizada. No retirar la guardia; se necesita validar en la rama candidata con configuración Supabase QA confirmada.
 - Dependencias: `npm audit` detectó 1 crítica `cross-spawn@7.0.6` (dev transitiva de ESLint; fix disponible). No actualizar a ciegas.
 - Runtime CI: Node 22 sigue generando EBADENGINE para paquetes que requieren Node >=24.
+
+
+## Seguimiento de puertas — 2026-12-02
+
+- P1 staff: PR #32 mantiene la corrección candidata de revocación. QA encontró cobertura insuficiente: faltaban SELECT RLS directos tras revocación y concurrencia de revocaciones sobre PostgreSQL real.
+- Trabajo de hoy: rama codex/qa-staff-rls-concurrency-20261202, derivada del HEAD 0d67c9beec62fe918ea2e26a1747d9a64dd622f3 de PR #32 (no de producción porque el defecto está en esa candidata). Se amplían regresiones PGlite y PostgreSQL 17 sintético. CI y re-QA independiente quedan pendientes del nuevo HEAD.
+- P0 Preview/Auth: sigue abierto. Los Preview de la rama de corrección están bloqueados por assertPreviewIsolation; no quitar la protección ni habilitar una rama no autorizada.
+- P1 pagos: doble liquidación de una misma seña/saldo con IDs distintos y creación concurrente de preferencias siguen sin corregir.
+- P1 respaldo: falta preflight real de pg_dump, psql y pg_restore y restauración verificada en copia privada.
+- Runtime/dependencias: CI del HEAD anterior pasó, pero se reportó una vulnerabilidad crítica transitiva en cross-spawn y advertencias EBADENGINE (Node 22 frente a paquetes que declaran >=24). Sin actualización automática.
+- No iniciar funciones del Día 11 ni declarar GO de release hasta cerrar P0/P1 y completar QA remota aislada.

@@ -87,3 +87,14 @@ where ar.role = 'staff'
 ```
 
 Revisar los resultados y su historial antes de diseñar cualquier limpieza. La prueba PGlite de PR #32 pasó en CI, pero no prueba datos legados ni concurrencia de asignaciones en Supabase real.
+
+
+### Regresión RLS posterior a revocación — 2026-12-02
+
+La revisión QA del 01/12 detectó que la prueba anterior no consultaba las tablas tenant directamente después de retirar el último rol. La nueva regresión en tests/database-security.test.mjs consulta negocio, servicio, staff y turno bajo authenticated con fixtures sintéticos:
+
+- con dos asignaciones, el empleado conserva acceso a las reservas de ambos profesionales;
+- después de retirar una asignación, conserva acceso al negocio y solo a la reserva del profesional restante;
+- después de retirar la última asignación o reemplazar al empleado, las consultas de tenant del usuario anterior deben devolver cero filas.
+
+La prueba concurrente de PostgreSQL 17 en tests/native-concurrency.sh ejecuta dos revocaciones finales simultáneas y verifica que no quede ni el rol adminrol.staff ni can_access_business=true. CI de esta ampliación pendiente; no es evidencia de Supabase remoto ni de datos legados.

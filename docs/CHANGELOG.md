@@ -179,3 +179,23 @@
 - La auditoría informativa reportó 1 crítica `cross-spawn@7.0.6` vía ESLint (fix disponible); sin cambios de dependencias.
 - Vercel Preview bloqueado por la guardia de aislamiento de rama. No se habilitó ni se desplegó.
 - QA de código focalizado: regresión de revocación aprobada en PGlite; no equivale a aprobación de release. Pendientes: auditoría de roles huérfanos en copia privada, doble liquidación, Supabase/Auth/E2E y respaldo.
+
+
+## 2026-12-02 — cobertura RLS y concurrencia de revocación staff
+
+- Rama codex/qa-staff-rls-concurrency-20261202, creada desde 0d67c9beec62fe918ea2e26a1747d9a64dd622f3 (HEAD de PR #32); la rama estable codex/revisar-informes-de-turnos-cancelados @ 07bd2ee75b16e91a3d31f63b60cf7d8796d614cf no se modificó.
+- tests/database-security.test.mjs: se agregan SELECT RLS directos para negocio, servicio, staff y turnos antes/después de revocación parcial, final y reemplazo.
+- tests/native-concurrency.sh: se carga la migración de revocación y se ensayan dos revocaciones finales simultáneas sobre PostgreSQL 17 sintético.
+- Documentación actualizada: TESTING.md, DATABASE_AND_RLS.md, SECURITY.md, ROADMAP.md y AI_CONTEXT.md.
+- Pruebas: pendientes de ejecutar en GitHub Actions para el nuevo commit. No hubo escrituras remotas, migraciones en Supabase, merge ni deploy.
+
+
+## 2026-12-02 — resultado de CI y auditoría read-only de Supabase
+
+- PR #33: rama codex/qa-staff-rls-concurrency-20261202, commit de pruebas a0c4d30e6a1e904f2c941403472dea494f9e9ad1; base PR #32 @ 0d67c9beec62fe918ea2e26a1747d9a64dd622f3.
+- GitHub Actions run 46872793353: cinco jobs success, 110/110 unitarias, lint, build, HTTP, Chromium y concurrencia PG17 aprobados. Baseline ESLint del SHA base aprobado.
+- QA independiente de la ampliación de pruebas: aprobado en entorno sintético. No equivale a QA remoto de Supabase/Auth/RLS.
+- Vercel Preview falló en assertPreviewIsolation para ambas integraciones, como protección fail-closed de rama candidata.
+- Auditoría Supabase de solo metadatos: Tunero 2 está activo pero tiene datos y ledger incompleto respecto del repo; el ref registrado como producción está INACTIVE; el otro proyecto activo corresponde a OmniFix. Sin escrituras ni lecturas de datos.
+- npm audit: 1 high (minimatch) y 1 critical (cross-spawn); no se actualizaron dependencias. Se observan EBADENGINE en CI Node 22 frente a paquetes que requieren Node >=24.
+- Sin merge, deploy, migraciones remotas ni cambios de secretos.

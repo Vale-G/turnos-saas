@@ -1,5 +1,16 @@
 # Turnly — contexto rápido para agentes de IA
 
+
+## Estado vigente verificado — 2026-12-04
+
+- Rama estable GitHub: `codex/revisar-informes-de-turnos-cancelados` @ `07bd2ee75b16e91a3d31f63b60cf7d8796d614cf` (intacta). Producción Vercel más reciente: `READY` en `bc234fb0b8c981935602168ca0b6982d24d0956f`; no asumir que ambos SHA son equivalentes.
+- PR #33 sigue draft. Head `c7efaf8739c11c58aed23d5adee363e7f7e0a007`; [CI 46873872886](https://github.com/Vale-G/turnos-saas/actions/runs/46873872886): 5/5 jobs success, 110/110 unitarias según QA, PostgreSQL 17, ESLint, build, HTTP y Chromium aprobados en entorno sintético.
+- Alcance aprobado: regresión sintética de revocación staff. No es aprobación de release ni valida Supabase Auth/RLS remoto.
+- Vercel Preview para #33 sigue ERROR por la guardia fail-closed `lib/preview-isolation.ts:38`; no quitar ni relajar.
+- P0 remoto Supabase/Auth/RLS, P1 doble liquidación con IDs distintos y P1 restauración PostgreSQL 17 siguen abiertos. No iniciar funciones de clientes hasta cerrar estas puertas.
+- PR #11 sigue draft; último run observado 42607962688 (2026-11-09): ESLint failure, 26 errores/15 warnings frente a baseline 37/15; build y unitarias success. No es un check nuevo del 04/12.
+
+
 Leer este archivo primero y después solo los documentos necesarios. No inferir que un PR, build o deployment de preview equivale a una corrección en producción.
 
 ## Fuente de verdad y ramas

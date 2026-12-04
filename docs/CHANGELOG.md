@@ -1,5 +1,15 @@
 ## 2026-11-06 — Lista negra: helper verificable y regresiones
 
+
+## 2026-12-04 — consolidación de estado CI/QA
+
+- Rama: `codex/qa-docs-refresh-20261204`, derivada de PR #33 HEAD `c7efaf8739c11c58aed23d5adee363e7f7e0a007`; PR documental de seguimiento.
+- Documentación: se agrega un resumen vigente y explícito en AI_CONTEXT, TESTING, ROADMAP y CHANGELOG para separar el resultado sintético de PR #33 de las puertas remotas todavía abiertas.
+- Evidencia: GitHub Actions [46873872886](https://github.com/Vale-G/turnos-saas/actions/runs/46873872886), 5/5 jobs success; QA asociado registra 110/110 unitarias y escenarios PostgreSQL 17, build, HTTP y Chromium. PR #11 conserva como último resultado observado el run 42607962688 (2026-11-09), ESLint failure.
+- Vercel Preview #33 continúa ERROR por la guardia de aislamiento; producción no se modificó.
+- Pruebas nuevas: ninguna; cambio documental únicamente. Revalidación CI del nuevo commit pendiente.
+
+
 - Base estable: `codex/revisar-informes-de-turnos-cancelados` @ `07bd2ee75b16e91a3d31f63b60cf7d8796d614cf` (sin cambios); trabajo en `codex/ci-automatico-lint-build`, PR #11 borrador.
 - `lib/reserva-lista-negra.mjs` y `.d.mts`: extracción de parseo conservador de configuración y comparación normalizada de teléfonos. `app/reservar/[slug]/page.tsx` utiliza ahora el helper. `tests/reserva-lista-negra.test.mjs`: cinco pruebas nuevas para JSON inválido, tipos incorrectos, lista vacía, normalización y coincidencias.
 - Commits de implementación: `dcc5771`, `315a80f`, `a5a9248`, `a4b61ee`. No se alteraron los permisos ni los datos de Supabase.

@@ -1,5 +1,15 @@
 # Pruebas y validaciones
 
+
+## Estado vigente de CI y QA — 2026-12-04
+
+- PR #33, HEAD `c7efaf8739c11c58aed23d5adee363e7f7e0a007`: [run 46873872886](https://github.com/Vale-G/turnos-saas/actions/runs/46873872886), completed/success, 5/5 jobs. Jobs verificados: ESLint, baseline, unitarias con PostgreSQL 17, build con HTTP/Chromium y auditoría informativa. QA asociado reporta 110/110 unitarias aprobadas.
+- Este resultado cubre regresiones sintéticas de revocación staff; no acredita Supabase Auth/RLS remoto, aislamiento multiempresa remoto ni release.
+- Vercel Preview de #33: ERROR por `assertPreviewIsolation` en `lib/preview-isolation.ts:38`; protección intencional, no desactivarla.
+- PR #11: último run observado 42607962688 (2026-11-09), ESLint failure (26 errores/15 warnings; baseline 37/15), build y unitarias success. Es evidencia histórica, no ejecución del 04/12.
+- Pendiente: Supabase QA aislado, pagos/idempotencia con IDs distintos y concurrencia, backup/restauración PostgreSQL 17. No ejecutar migraciones ni escrituras en proyectos reales.
+
+
 ## Comandos disponibles
 
 En la raíz del repositorio:

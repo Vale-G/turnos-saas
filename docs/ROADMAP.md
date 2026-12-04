@@ -1,5 +1,16 @@
 # Roadmap técnico y puertas de salida
 
+
+## Estado vigente de puertas — 2026-12-04
+
+- PR #33: regresión sintética de revocación staff aprobada por CI [46873872886](https://github.com/Vale-G/turnos-saas/actions/runs/46873872886), HEAD `c7efaf8739c11c58aed23d5adee363e7f7e0a007`; 5/5 jobs success y QA reporta 110/110 unitarias. No equivale a release aprobado.
+- P0 abierto: Supabase QA compatible/aislado y pruebas remotas Auth/RLS anon, propietario A y propietario B.
+- P1 abierto: impedir doble liquidación para IDs de pago distintos y preferencias concurrentes; validar backup/restauración en copia privada PostgreSQL 17.
+- Vercel Preview de PR #33 permanece bloqueado por `assertPreviewIsolation`; mantener fail-closed.
+- PR #11 sigue draft; último run observado 42607962688 (2026-11-09) falló ESLint con 26 errores/15 warnings frente a baseline 37/15.
+- No iniciar Día 11/12 ni declarar GO hasta cerrar P0/P1 y completar QA remota aislada.
+
+
 El orden es deliberado: no avanzar a funciones nuevas mientras el riesgo crítico de reservas/datos siga abierto.
 
 ## Prioridad inmediata

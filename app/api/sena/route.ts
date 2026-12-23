@@ -86,12 +86,20 @@ export async function POST(request: NextRequest) {
     statement_descriptor: 'TURNLY SENA',
   })
   if (!preference?.id) return NextResponse.json({ error: 'No se pudo iniciar el pago. Probá nuevamente en unos minutos' }, { status: 502 })
-  const { error: updateError } = await admin.from('turno').update({
+  const { data: updated, error: updateError } = await admin.from('turno').update({
     mp_preference_id: preference.id,
     requiere_sena: true,
     monto_sena: monto,
-  }).eq('id', turnoId)
+  })
+    .eq('id', turnoId)
+    .in('estado', ['pendiente', 'confirmado'])
+    .eq('sena_pagada', false)
+    .is('saldo_mp', null)
+    .neq('pago_estado', 'cobrado')
+    .select('id')
+    .maybeSingle()
   if (updateError) return NextResponse.json({ error: 'No se pudo registrar la preferencia' }, { status: 500 })
+  if (!updated) return NextResponse.json({ error: 'La reserva ya no admite iniciar una seña' }, { status: 409 })
 
   return NextResponse.json({ url: preference.url }, { headers: { 'Cache-Control': 'no-store' } })
 }

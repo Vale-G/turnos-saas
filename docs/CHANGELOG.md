@@ -1,6 +1,16 @@
 ## 2026-11-06 — Lista negra: helper verificable y regresiones
 
 
+## 2026-12-23 — endurecimiento QA previo a Supabase aislado
+
+- Rama: `codex/qa-hardening-20261223`, creada desde `codex/qa-docs-refresh-20261204` (`ce37403209`). Sin merge ni deploy.
+- Doble liquidación P1: migración aditiva `20261223000100_prevent_double_settlement.sql` (`turnly_private.booking_payment` + validación estricta en `turnly_apply_booking_payment`), guard en `app/api/sena/route.ts`, pruebas en `tests/database-security.test.mjs` y concurrencia PG17 en `tests/native-concurrency.sh`.
+- Respaldo P1: `scripts/backup-qa.py` agrega `verify_tools()` para exigir `pg_dump`, `psql` y `pg_restore` 17; cubierto por `tests/backup-qa-preflight.test.mjs`.
+- Supabase QA limpio: `scripts/qa-migration-plan.sh` incorpora `--post-qa-*` (2 migraciones) y `--full-*` (23 migraciones sin el lockdown legacy de `Tunero 2`) preservando `--sql`/`--checksums`/`--versions` (11 migraciones). Nuevo runbook en `docs/qa-release/supabase-qa-bootstrap.md`.
+- Dependencias: overrides puntuales para `cross-spawn`, `minimatch` y `semver` (`npm audit`: 0 vulnerabilidades).
+- Evidencia local: `npm test` 112/112, `lint`, `typecheck`, `build`, canary de bundle, `native-concurrency.sh`, `release-manifest.sh` y aplicación transaccional de `--full-sql` en PostgreSQL 17.12. Pendientes: Supabase QA remoto, Sandbox MP, correo real y aprobaciones comerciales.
+
+
 ## 2026-12-04 — consolidación de estado CI/QA
 
 - Rama: `codex/qa-docs-refresh-20261204`, derivada de PR #33 HEAD `c7efaf8739c11c58aed23d5adee363e7f7e0a007`; PR documental de seguimiento.

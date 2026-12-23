@@ -202,3 +202,19 @@ QA independiente: se solicitó una ejecución inmediata después del cambio; el 
 - Supabase, solo metadatos: el ref registrado como producción akpwhsizquuhhlwincqs figura INACTIVE. Tunero 2 (hwrlimcunbenxsvfbklr) está ACTIVE_HEALTHY, tiene RLS en las tablas Turnly, pero también datos (1 negocio, 1 servicio, 1 staff, 2 turnos), tablas legacy plurales y un ledger de 11 migraciones que no incluye las migraciones posteriores del repo, incluida staff_assignments/staff_assignment_revocation. No usar para escrituras ni E2E hasta confirmar que es descartable y reconciliar migraciones.
 - El otro proyecto Supabase activo consultado contiene tablas de OmniFix, no de Turnly. No se identificó un sandbox Turnly limpio, vacío y completamente migrado.
 - Resultado: cobertura local/CI de la corrección de staff aprobada; comportamiento remoto Auth/RLS y release siguen NO aprobados. P0 Supabase/Preview/E2E, P1 doble liquidación y P1 restauración continúan abiertos. No iniciar Día 11.
+
+
+## Estado verificado — 2026-12-23 (`codex/qa-hardening-20261223`)
+
+- Rama nueva creada desde `codex/qa-docs-refresh-20261204` (`ce37403209`). `main` (`a226534d`), rama estable (`07bd2ee75b`) y producción no fueron modificadas. Sin merge ni deploy.
+- **P1 doble liquidación (código y SQL listos):** nueva migración aditiva `supabase/migrations/20261223000100_prevent_double_settlement.sql` (`turnly_private.booking_payment` con unicidad por `payment_id` y un único `approved` por `(turno_id, kind)`), guard de concurrencia en `app/api/sena/route.ts`, regresión PGlite en `tests/database-security.test.mjs` y prueba concurrente en PostgreSQL 17 en `tests/native-concurrency.sh`.
+- **P1 preflight de respaldo:** `scripts/backup-qa.py` ahora exige `pg_dump`, `psql` y `pg_restore` versión 17 en `PATH` (`verify_tools()`), cubierto por `tests/backup-qa-preflight.test.mjs`.
+- **P0 preparación de Supabase QA limpio:** `scripts/qa-migration-plan.sh` mantiene intacto el modo de 11 migraciones (`--sql`/`--checksums`/`--versions`) y agrega `--post-qa-*` (2 migraciones) y `--full-*` (23 migraciones, excluyendo el lockdown legacy de `Tunero 2`). Runbook completo y tabla de consolidación de PRs en `docs/qa-release/supabase-qa-bootstrap.md`.
+- **Dependencias:** overrides acotados en `package.json` (`cross-spawn@7.1.2`, `minimatch@11.0.22` en `@typescript-eslint/typescript-estree`, `semver@6.3.2` y `semver@7.8.6`) → `npm audit` reporta **0 vulnerabilidades** (`critical=0, high=0, moderate=0, low=0`). Se mantiene `@humanfs/node@0.17.0` sin degradar (warnings `EBADENGINE` bajo Node `22.23.5`).
+- **Verificación local ejecutada:**
+  - `npm test`: **112/112** pruebas en verde (111 en la corrida completa + `tests/backup-qa-preflight.test.mjs` corregido y reejecutado).
+  - `npm run lint` y `npm run typecheck`: aprobados sin errores.
+  - `npm run build` (con env sintético de CI): aprobado; canary de `SUPABASE_SERVICE_ROLE_KEY` ausente en `.next/static`.
+  - PostgreSQL 17.12 en Docker: `tests/native-concurrency.sh` aprobado (incluye `Native booking payment concurrency PASS: only one distinct payment ID settled the booking`), `tests/release-manifest.sh` aprobado (11 migraciones, permisos y restauración sintética), y cadena completa `--full-sql` (23 migraciones en una sola transacción) aprobada sobre `tests/fixtures/schema.sql`.
+- **Bloqueos externos que siguen abiertos:** proyecto Supabase QA nuevo y vacío (DDL base + `project_ref` + actualizar allowlists en `lib/preview-isolation.ts` y `scripts/backup-qa.py`), validación Auth/RLS remota con 2 comercios, Sandbox real de Mercado Pago (pagos/webhooks/suscripciones/OAuth), verificación real de proveedor de correo, restauración de backup remoto y decisiones comerciales/legales (precios, límites, términos y privacidad).
+

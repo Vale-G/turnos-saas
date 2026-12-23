@@ -40,7 +40,7 @@ async function database(seedLegacy) {
   try {
     await db.exec(await readFile(new URL('../supabase/migrations/20261114040000_selective_mvp.sql', import.meta.url), 'utf8'))
     await db.exec(await readFile(new URL('../supabase/migrations/20261114040100_reminder_delivery.sql', import.meta.url), 'utf8'))
-    for (const file of ["20261118000100_owner_operations.sql", "20261118000200_owner_insights.sql", "20261119000100_atomic_onboarding.sql"]) await db.exec(await readFile(new URL("../supabase/migrations/" + file, import.meta.url), "utf8"))
+    for (const file of ["20261118000100_owner_operations.sql", "20261118000200_owner_insights.sql", "20261119000100_atomic_onboarding.sql", "20261223000100_prevent_double_settlement.sql"]) await db.exec(await readFile(new URL("../supabase/migrations/" + file, import.meta.url), "utf8"))
   } catch (error) { await db.close(); throw error }
   return db
 }
@@ -1132,3 +1132,116 @@ test('revocar la última asignación y reemplazar un profesional retira el acces
   )
   await resetRole()
 })
+
+test('booking_payment impide doble liquidación, reuso de payment_id y regresiones de estado', async (t) => {
+  const db = await database()
+  t.after(() => db.close())
+  const ids = await seed(db)
+
+  // 1) Deposit: pending -> approved with same payment_id works, second ID is rejected.
+  const bookingA = (await book(db, ids, '10:00')).rows[0].turno_id
+  await db.query('update public.turno set monto_sena=300 where id=$1', [bookingA])
+
+  const senaPending = await db.query(
+    `select public.turnly_apply_booking_payment('pay:sena-1:pending','sena-1',$1,'sena','pending',300,'ARS') as ok`,
+    [bookingA],
+  )
+  assert.equal(senaPending.rows[0].ok, true)
+
+  const senaApproved = await db.query(
+    `select public.turnly_apply_booking_payment('pay:sena-1:approved','sena-1',$1,'sena','approved',300,'ARS') as ok`,
+    [bookingA],
+  )
+  assert.equal(senaApproved.rows[0].ok, true)
+
+  // Distinct approved payment ID for the same deposit must be rejected.
+  const senaSecond = await db.query(
+    `select public.turnly_apply_booking_payment('pay:sena-2:approved','sena-2',$1,'sena','approved',300,'ARS') as ok`,
+    [bookingA],
+  )
+  assert.equal(senaSecond.rows[0].ok, false)
+
+  // Distinct rejected payment ID from stale preference must not overwrite or cancel.
+  const senaStaleOther = await db.query(
+    `select public.turnly_apply_booking_payment('pay:sena-2:rejected','sena-2',$1,'sena','rejected',300,'ARS') as ok`,
+    [bookingA],
+  )
+  assert.equal(senaStaleOther.rows[0].ok, false)
+
+  // Out-of-order pending/rejected replay for the same approved payment ID must not regress.
+  const senaLatePending = await db.query(
+    `select public.turnly_apply_booking_payment('pay:sena-1:late-pending','sena-1',$1,'sena','pending',300,'ARS') as ok`,
+    [bookingA],
+  )
+  assert.equal(senaLatePending.rows[0].ok, true)
+
+  const afterSena = (await db.query(
+    'select estado,pago_estado,pago_id,sena_pagada from public.turno where id=$1',
+    [bookingA],
+  )).rows[0]
+  assert.deepEqual(afterSena, {
+    estado: 'confirmado',
+    pago_estado: 'approved',
+    pago_id: 'sena-1',
+    sena_pagada: true,
+  })
+
+  // 2) Full/balance: first approved ID settles; second distinct ID is rejected.
+  const fullOne = await db.query(
+    `select public.turnly_apply_booking_payment('pay:full-1:approved','full-1',$1,'full','approved',700,'ARS') as ok`,
+    [bookingA],
+  )
+  assert.equal(fullOne.rows[0].ok, true)
+
+  const fullTwo = await db.query(
+    `select public.turnly_apply_booking_payment('pay:full-2:approved','full-2',$1,'full','approved',700,'ARS') as ok`,
+    [bookingA],
+  )
+  assert.equal(fullTwo.rows[0].ok, false)
+
+  const fullStaleReject = await db.query(
+    `select public.turnly_apply_booking_payment('pay:full-2:cancelled','full-2',$1,'full','cancelled',700,'ARS') as ok`,
+    [bookingA],
+  )
+  assert.equal(fullStaleReject.rows[0].ok, false)
+
+  const afterFull = (await db.query(
+    'select estado,pago_estado,pago_id,saldo_mp from public.turno where id=$1',
+    [bookingA],
+  )).rows[0]
+  assert.equal(afterFull.estado, 'confirmado')
+  assert.equal(afterFull.pago_estado, 'approved')
+  assert.equal(afterFull.pago_id, 'full-1')
+  assert.equal(Number(afterFull.saldo_mp), 700)
+
+  // 3) Reusing an already-used payment_id on another booking must be rejected.
+  const bookingB = (await book(db, ids, '12:00')).rows[0].turno_id
+  await db.query('update public.turno set monto_sena=300 where id=$1', [bookingB])
+  const reused = await db.query(
+    `select public.turnly_apply_booking_payment('pay:reuse:sena-1','sena-1',$1,'sena','approved',300,'ARS') as ok`,
+    [bookingB],
+  )
+  assert.equal(reused.rows[0].ok, false)
+
+  // 4) Legacy settled row (pago_estado='cobrado') refuses MP double settlement.
+  await db.query("update public.turno set pago_estado='cobrado' where id=$1", [bookingB])
+  const cashConflict = await db.query(
+    `select public.turnly_apply_booking_payment('pay:cash-conflict','cash-conflict-1',$1,'full','approved',1000,'ARS') as ok`,
+    [bookingB],
+  )
+  assert.equal(cashConflict.rows[0].ok, false)
+
+  // 5) Direct access to turnly_private.booking_payment is denied to anon and authenticated.
+  await db.exec('set role anon')
+  await assert.rejects(() => db.query('select * from turnly_private.booking_payment'), /permission denied/i)
+  await db.exec(`reset role; set role authenticated; set request.jwt.claim.sub='${ids.owner}'`)
+  await assert.rejects(() => db.query('select * from turnly_private.booking_payment'), /permission denied/i)
+  await db.exec('reset role')
+
+  const ledger = await db.query(
+    'select count(*)::int as n from turnly_private.booking_payment where turno_id=$1 and status=$2',
+    [bookingA, 'approved'],
+  )
+  assert.equal(ledger.rows[0].n, 2)
+})
+

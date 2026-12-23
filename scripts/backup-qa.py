@@ -4,12 +4,14 @@ import hashlib
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
 
 QA_HOST = "db.hwrlimcunbenxsvfbklr.supabase.co"
 PSQL = ["psql", "-X", "-qAt", "-v", "ON_ERROR_STOP=1", "-w"]
+REQUIRED_TOOLS = ("pg_dump", "psql", "pg_restore")
 INVENTORY = """
 select jsonb_build_object(
   'captured_at', transaction_timestamp(), 'postgres_version', current_setting('server_version'),
@@ -26,6 +28,16 @@ select jsonb_build_object(
 """
 
 
+def verify_tools():
+    for tool in REQUIRED_TOOLS:
+        binary = shutil.which(tool)
+        if not binary:
+            raise SystemExit(f"Falta el binario requerido {tool} 17 en PATH.")
+        version = subprocess.check_output([binary, "--version"], text=True)
+        if not re.search(r"\b17[.]", version):
+            raise SystemExit(f"Se requiere {tool} 17; versión detectada: {version.strip()}")
+
+
 def verify_connection(output_root):
     if (os.environ.get("PGHOST") != QA_HOST or os.environ.get("PGDATABASE") != "postgres"
             or os.environ.get("PGPORT", "5432") != "5432"
@@ -34,9 +46,7 @@ def verify_connection(output_root):
         raise SystemExit("Se exige conexión directa a QA por TLS verify-full y base postgres.")
     if any((parent / ".git").exists() for parent in (output_root, *output_root.parents)):
         raise SystemExit("Elegí un directorio privado fuera de cualquier checkout Git.")
-    version = subprocess.check_output(["pg_dump", "--version"], text=True)
-    if not re.search(r"\b17[.]", version):
-        raise SystemExit("Se requiere pg_dump 17.")
+    verify_tools()
 
 
 def capture(output):

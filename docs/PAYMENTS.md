@@ -38,3 +38,12 @@ La revisión de PR #31 encontró que `public.turnly_apply_booking_payment` dedup
 - La prueba existente cubre replay del mismo event key/payment ID, no dos IDs distintos ni dos preferencias concurrentes.
 
 **Pendiente P1:** definir un registro de pagos por turno y concepto que permita la transición del mismo ID (pending → approved) y rechace una segunda liquidación distinta; cubrir dos IDs y creación concurrente de preferencias con PostgreSQL 17. No se modificó la lógica de pagos en la corrección de revocación de staff. No ejecutar pagos reales ni habilitar Sandbox sin autorización.
+
+
+## Corrección candidata — 2026-12-23 (`codex/qa-hardening-20261223`)
+
+- Migración aditiva [`supabase/migrations/20261223000100_prevent_double_settlement.sql`](../supabase/migrations/20261223000100_prevent_double_settlement.sql):
+  - Crea `turnly_private.booking_payment` con clave única global por `payment_id` e índice único parcial por `(turno_id, kind) where status = 'approved'`, RLS habilitado y sin permisos para `public`/`anon`/`authenticated`.
+  - Actualiza `public.turnly_apply_booking_payment` para: (1) permitir transición `pending`/`in_process` → `approved` del mismo `payment_id`, (2) rechazar un segundo `payment_id` distinto cuando el concepto ya está liquidado (por tabla nueva, por columnas legadas `sena_pagada`/`saldo_mp` o por `pago_estado='cobrado'`), (3) impedir el reuso de un `payment_id` entre reservas o conceptos, y (4) no regresar ni cancelar una reserva confirmada/liquidada por eventos tardíos.
+- En [`app/api/sena/route.ts`](../app/api/sena/route.ts), el `update` que guarda `mp_preference_id` ahora exige `estado in ('pendiente','confirmado')`, `sena_pagada = false`, `saldo_mp is null` y `pago_estado <> 'cobrado'`.
+- Pendiente externo: probar el flujo completo contra Sandbox de Mercado Pago (firma, webhook real, reembolsos, devoluciones y preferencias simultáneas contra la API real del proveedor).

@@ -27,6 +27,7 @@ for migration in supabase/migrations/202611*.sql; do
   psql "$TURNLY_TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f "$migration"
 done
 psql "$TURNLY_TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261201000100_staff_assignment_revocation.sql
+psql "$TURNLY_TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261223000100_prevent_double_settlement.sql
 
 qa_date="$(date -u -d '+2 days' +%F)"
 psql "$TURNLY_TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -v qa_date="$qa_date" <<'SQL'
@@ -206,3 +207,30 @@ wait "$adapter_b"
 [[ "$(cat "$fixture_payments/adapter-a")" = done && "$(cat "$fixture_payments/adapter-b")" = done ]]
 [[ "$(psql "$TURNLY_TEST_DATABASE_URL" -Atc "select count(*) from turnly_private.commercial_payment where payment_id='adapter-payment' and status='approved'")" = 1 ]]
 echo "Native SaaS adapter PASS: concurrent invoice reconciliation applied one payment"
+
+# Two distinct approved payment IDs for the same booking concept must serialize and allow only one settlement.
+booking_pay_id="$(psql "$TURNLY_TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -Atc "
+  select turno_id from public.turnly_book_with_policy(
+    '20000000-0000-4000-8000-000000000001',
+    '30000000-0000-4000-8000-000000000001',
+    '40000000-0000-4000-8000-000000000001',
+    '$qa_date', '14:00', null, 'Cliente Pago QA', '+5491112345678', 'pago-qa@example.com', false);
+")"
+pay_a_sql="select public.turnly_apply_booking_payment('qa:concurrent:pay-a','concurrent-pay-a','$booking_pay_id','full','approved',1000,'ARS')"
+pay_b_sql="select public.turnly_apply_booking_payment('qa:concurrent:pay-b','concurrent-pay-b','$booking_pay_id','full','approved',1000,'ARS')"
+psql "$TURNLY_TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -Atc "$pay_a_sql" >"$fixture_payments/booking-a" &
+bpay_a=$!
+psql "$TURNLY_TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -Atc "$pay_b_sql" >"$fixture_payments/booking-b" &
+bpay_b=$!
+wait "$bpay_a"
+wait "$bpay_b"
+res_a="$(cat "$fixture_payments/booking-a")"
+res_b="$(cat "$fixture_payments/booking-b")"
+if ! { [[ "$res_a" = "t" && "$res_b" = "f" ]] || [[ "$res_a" = "f" && "$res_b" = "t" ]]; }; then
+  echo "Expected exactly one distinct approved payment ID to settle booking, got a=$res_a b=$res_b" >&2
+  exit 1
+fi
+approved_count="$(psql "$TURNLY_TEST_DATABASE_URL" -Atc "select count(*) from turnly_private.booking_payment where turno_id='$booking_pay_id' and kind='full' and status='approved'")"
+[[ "$approved_count" = "1" ]] || { echo "Expected 1 approved booking_payment row, got $approved_count" >&2; exit 1; }
+echo "Native booking payment concurrency PASS: only one distinct payment ID settled the booking"
+
